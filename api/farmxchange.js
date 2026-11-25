@@ -16,7 +16,7 @@ export default async function(req,res) {
     await db.query("UPDATE bookings SET status='Cancelled' WHERE status='Accepted' AND expires_at<=now() AND payment_status<>'Paid' AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.booking_id=bookings.id AND p.status='Created')");
     if(req.method==="GET") {
       const [equipment,bookings,transactions,messages,reviews,payouts,notifications,sums,counts]=await Promise.all([
-        db.query("SELECT * FROM equipment WHERE status='Available' OR owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
+        db.query("SELECT e.*,(SELECT AVG(r.rating) FROM reviews r WHERE r.equipment_id=e.id) AS rating FROM equipment e WHERE status='Available' OR owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
         db.query(user.role==="Farmer"
           ? "SELECT b.*,(SELECT p.razorpay_payment_id FROM payment_attempts p WHERE p.booking_id=b.id AND p.status='Paid' LIMIT 1) payment_ref,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
           : "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.owner_user_id=$1 ORDER BY b.created_at DESC LIMIT 100",[user.id]),
