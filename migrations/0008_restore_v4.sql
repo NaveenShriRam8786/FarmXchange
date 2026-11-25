@@ -1,0 +1,1 @@
+DROP TRIGGER IF EXISTS fx_request_notice_trigger ON bookings;

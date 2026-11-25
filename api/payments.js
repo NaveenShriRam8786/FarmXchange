@@ -36,7 +36,6 @@ export default async function(req,res) {
       if(booking.payment_status==="Paid") return res.status(409).json({error:"This booking is already paid."});
       if(booking.status!=="Accepted") return res.status(409).json({error:"This booking cannot be paid."});
       const c=await credentials();
-      const lock=await db.query("UPDATE bookings SET payment_channel='online' WHERE id=$1 AND farmer_user_id=$2 AND status='Accepted' AND (payment_channel IS NULL OR payment_channel='online') AND (expires_at>now() OR EXISTS(SELECT 1 FROM payment_attempts WHERE booking_id=$1 AND status='Created')) RETURNING id",[bookingId,user.id]);if(!lock.rows.length)return res.status(409).json({error:"This reservation is no longer available for online checkout."});
       const existing=await db.query("SELECT * FROM payment_attempts WHERE booking_id=$1 AND status='Created' ORDER BY id DESC LIMIT 1",[bookingId]);if(existing.rows.length){const a=existing.rows[0];return res.json({key_id:c.keyId,order_id:a.razorpay_order_id,amount:a.amount_paise,currency:"INR",booking_id:bookingId,farmer_name:user.name,phone:user.phone});}
       const amountPaise=Math.round(Number(booking.total_amount)*100);
       if(!Number.isSafeInteger(amountPaise)||amountPaise<100) return res.status(400).json({error:"Invalid booking amount."});
