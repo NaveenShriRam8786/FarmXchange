@@ -13,11 +13,12 @@ export default async function(req,res) {
     if(!user||!(user.phone_verified||user.email)||!user.name||!user.city||!user.state||!user.pincode)
       return fail(res,"Sign in with a verified mobile number and complete your profile.",401);
 
+    await db.query("UPDATE bookings SET status='Cancelled' WHERE status='Accepted' AND expires_at<=now() AND payment_status<>'Paid' AND NOT EXISTS (SELECT 1 FROM payment_attempts p WHERE p.booking_id=bookings.id AND p.status='Created')");
     if(req.method==="GET") {
       const [equipment,bookings,transactions,messages,reviews,payouts,notifications,sums,counts]=await Promise.all([
         db.query("SELECT * FROM equipment WHERE status='Available' OR owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
         db.query(user.role==="Farmer"
-          ? "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
+          ? "SELECT b.*,(SELECT p.razorpay_payment_id FROM payment_attempts p WHERE p.booking_id=b.id AND p.status='Paid' LIMIT 1) payment_ref,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
           : "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.owner_user_id=$1 ORDER BY b.created_at DESC LIMIT 100",[user.id]),
         db.query("SELECT * FROM transactions WHERE booking_id IN (SELECT id FROM bookings WHERE status='Completed') AND owner_user_id=$1 ORDER BY rental_date DESC,id DESC LIMIT 100",[user.id]),
         db.query("SELECT m.* FROM messages m JOIN bookings b ON b.id=m.booking_id WHERE b.farmer_user_id=$1 OR b.owner_user_id=$1 ORDER BY m.created_at ASC LIMIT 200",[user.id]),
@@ -27,18 +28,20 @@ export default async function(req,res) {
         db.query("SELECT COALESCE(SUM(gross_amount),0) gross,COALESCE(SUM(commission),0) commission,COALESCE(SUM(deductions),0) deductions,COALESCE(SUM(net_amount) FILTER (WHERE status='Paid'),0) received,COALESCE(SUM(net_amount) FILTER (WHERE status='Pending'),0) pending FROM transactions WHERE booking_id IN (SELECT id FROM bookings WHERE status='Completed') AND owner_user_id=$1",[user.id]),
         db.query("SELECT COUNT(*) FILTER (WHERE status='Completed') completed,COUNT(*) FILTER (WHERE status='Pending') pending,COUNT(*) FILTER (WHERE status IN ('Accepted','Confirmed','In Progress','Equipment Dispatched')) active FROM bookings WHERE "+(user.role==="Farmer"?"farmer_user_id":"owner_user_id")+"=$1",[user.id])
       ]);
-      const equipmentRows=await Promise.all(equipment.rows.map(async e=>({...e,image_url:e.image_key?await storage.url(e.image_key):e.image_url})));
-      return res.json({user,equipment:equipmentRows,bookings:bookings.rows,transactions:transactions.rows,messages:messages.rows,reviews:reviews.rows,payouts:payouts.rows,notifications:notifications.rows,finance:sums.rows[0],counts:counts.rows[0]});
+      const equipmentRows=await Promise.all(equipment.rows.map(async e=>({...e,gallery:await Promise.all((e.photo_keys||[]).map(k=>storage.url(k))),image_url:e.image_key?await storage.url(e.image_key):e.image_url})));
+      const saved=await db.query("SELECT equipment_id FROM saved_machines WHERE user_id=$1",[user.id]);const busy=await db.query("SELECT equipment_id,start_date,end_date FROM bookings WHERE status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND end_date>=CURRENT_DATE");return res.json({saved:saved.rows.map(x=>String(x.equipment_id)),busy:busy.rows,user,equipment:equipmentRows,bookings:bookings.rows,transactions:transactions.rows,messages:messages.rows,reviews:reviews.rows,payouts:payouts.rows,notifications:notifications.rows,finance:sums.rows[0],counts:counts.rows[0]});
     }
 
     const body=req.body||{},action=String(body.action||"");
+    if(action==="save_machine"){const args=[user.id,Number(body.id)];await db.query(body.saved?"INSERT INTO saved_machines(user_id,equipment_id) VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM saved_machines WHERE user_id=$1 AND equipment_id=$2",args);return res.json({ok:true})}
+    if(action==="update_listing"){const price=Number(body.price);if(user.role!=="Owner"||!["Available","Paused","Retired"].includes(body.status)||!Number.isFinite(price)||price<=0)return fail(res,"Check price and availability");const r=await db.query("UPDATE equipment SET price=$1,status=$2 WHERE id=$3 AND owner_user_id=$4 RETURNING id",[price,body.status,Number(body.id),user.id]);return r.rows.length?res.json({ok:true}):fail(res,"Listing unavailable",404)}
     if(action==="create_equipment") {
       if(user.role!=="Owner") return fail(res,"Only equipment owners can publish listings.",403);
       const {name,category,brand,model,price,unit,location,image_key,description}=body;
-      if(!name||!category||!image_key||!String(image_key).startsWith("equipment/"+user.id+"/")||!Number.isFinite(Number(price))||Number(price)<=0)
+      const keys=body.photo_keys,lat=Number(body.lat),lng=Number(body.lng);if(!Array.isArray(keys)||keys.length<3||keys.length>8||!keys.every(k=>typeof k==="string"&&k.startsWith("equipment/"+user.id+"/"))||!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lng)||Math.abs(lng)>180)return fail(res,"Choose 3–8 photos and enter valid service coordinates.");if(!name||!category||!image_key||!String(image_key).startsWith("equipment/"+user.id+"/")||!Number.isFinite(Number(price))||Number(price)<=0)
         return fail(res,"Equipment name, category, valid price and one uploaded equipment photo are required.");
-      const q=await db.query("INSERT INTO equipment(name,category,brand,model,owner_name,price,unit,deposit,rating,location,distance_km,image_url,image_key,image_credit,description,condition_label,capacity,operator_included,fuel_included,delivery_available,delivery_charges,owner_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,0,$9,0,'',$10,'Owner supplied photo',$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *",
-        [String(name).slice(0,100),String(category).slice(0,80),String(brand||"").slice(0,80),String(model||"").slice(0,80),user.name,money(price),String(unit||"day"),money(body.deposit),String(location||user.city).slice(0,100),String(image_key),String(description||"").slice(0,1200),String(body.condition_label||"Good"),String(body.capacity||""),!!body.operator_included,!!body.fuel_included,body.delivery_available!==false,money(body.delivery_charges),user.id]);
+      const q=await db.query("INSERT INTO equipment(name,category,brand,model,owner_name,price,unit,deposit,rating,location,distance_km,image_url,image_key,image_credit,description,condition_label,capacity,operator_included,fuel_included,delivery_available,delivery_charges,owner_user_id,photo_keys,lat,lng) VALUES($1,$2,$3,$4,$5,$6,$7,$8,0,$9,0,'',$10,'Owner supplied photo',$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20,$21) RETURNING *",
+        [String(name).slice(0,100),String(category).slice(0,80),String(brand||"").slice(0,80),String(model||"").slice(0,80),user.name,money(price),String(unit||"day"),money(body.deposit),String(location||user.city).slice(0,100),String(image_key),String(description||"").slice(0,1200),String(body.condition_label||"Good"),String(body.capacity||""),!!body.operator_included,!!body.fuel_included,body.delivery_available!==false,money(body.delivery_charges),user.id,JSON.stringify(keys),Math.round(lat*100)/100,Math.round(lng*100)/100]);
       return res.status(201).json({equipment:q.rows[0]});
     }
 
@@ -49,11 +52,11 @@ export default async function(req,res) {
       const eq=await db.query("SELECT * FROM equipment WHERE id=$1 AND status='Available'",[id]);
       if(!eq.rows.length) return fail(res,"Equipment is not available.",404);
       if(eq.rows[0].owner_user_id===user.id) return fail(res,"You cannot book your own equipment.");
-      const overlaps=await db.query("SELECT id FROM bookings WHERE equipment_id=$1 AND status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND start_date <= $3::date AND end_date >= $2::date",[id,body.start_date,body.end_date]);
+      const begins=new Date(body.start_date+"T"+(body.start_time||"00:00")+":00+05:30"),ends=new Date(body.end_date+"T"+(body.end_time||"23:59")+":00+05:30");if(!Number.isFinite(+begins)||!Number.isFinite(+ends)||begins<=new Date()||ends<=begins)return fail(res,"Choose a future start and a later end time.");if(typeof body.request_key!=="string"||body.request_key.length>80)return fail(res,"Invalid booking request");const previous=await db.query("SELECT * FROM bookings WHERE farmer_user_id=$1 AND request_key=$2",[user.id,body.request_key]);if(previous.rows.length)return res.json({booking:previous.rows[0]});const overlaps=await db.query("SELECT id FROM bookings WHERE equipment_id=$1 AND status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND begins < $3 AND ends > $2",[id,begins.toISOString(),ends.toISOString()]);
       if(overlaps.rows.length) return fail(res,"This equipment already has a booking in that date range.",409);
       const e=eq.rows[0],base=money(Number(e.price)*quantity),delivery=body.delivery===false?0:money(e.delivery_charges),fee=money(base*.05),total=money(base+delivery+Number(e.deposit)+fee);
-      const q=await db.query("INSERT INTO bookings(equipment_id,farmer_name,start_date,end_date,quantity,location,operation,base_amount,delivery_charges,security_deposit,platform_fee,total_amount,status,payment_status,farmer_user_id,owner_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Pending','Not paid',$13,$14) RETURNING *",
-        [id,user.name,body.start_date,body.end_date,quantity,String(body.location||user.city).slice(0,120),String(body.operation||"Farm operation").slice(0,120),base,delivery,Number(e.deposit),fee,total,user.id,e.owner_user_id]);
+      const q=await db.query("INSERT INTO bookings(equipment_id,farmer_name,start_date,end_date,quantity,location,operation,base_amount,delivery_charges,security_deposit,platform_fee,total_amount,status,payment_status,farmer_user_id,owner_user_id,begins,ends,request_key,rate_snapshot,unit_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Pending','Not paid',$13,$14,$15,$16,$17,$18,$19) RETURNING *",
+        [id,user.name,body.start_date,body.end_date,quantity,String(body.location||user.city).slice(0,120),String(body.operation||"Farm operation").slice(0,120),base,delivery,Number(e.deposit),fee,total,user.id,e.owner_user_id,begins.toISOString(),ends.toISOString(),body.request_key,e.price,e.unit]);
       await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Owner','New booking request',$2)",[e.owner_user_id,"New request for "+e.name+" from "+user.name+"."]);
       return res.status(201).json({booking:q.rows[0],breakdown:{base,delivery,deposit:Number(e.deposit),fee,total}});
     }
@@ -62,7 +65,7 @@ export default async function(req,res) {
       if(user.role!=="Owner") return fail(res,"Only equipment owners can update booking requests.",403);
       const id=Number(body.booking_id),status=String(body.status||"");
       if(!id||!["Accepted","Rejected","Equipment Dispatched","In Progress","Completed","Cancelled"].includes(status)) return fail(res,"Invalid booking update.");
-      const q=await db.query("UPDATE bookings SET status=$2,completed_at=CASE WHEN $2='Completed' THEN now() ELSE completed_at END WHERE id=$1 AND owner_user_id=$3 AND ((status='Pending' AND $2 IN ('Accepted','Rejected','Cancelled')) OR (status='Accepted' AND $2='Cancelled' AND payment_status<>'Paid') OR (status='Confirmed' AND $2 IN ('Equipment Dispatched','In Progress')) OR (status='Equipment Dispatched' AND $2='In Progress') OR (status='In Progress' AND $2='Completed')) RETURNING *",[id,status,user.id]);
+      const q=await db.query("UPDATE bookings SET status=$2,expires_at=CASE WHEN $2=\'Accepted\' THEN now()+interval \'30 minutes\' ELSE expires_at END,completed_at=CASE WHEN $2='Completed' THEN now() ELSE completed_at END WHERE id=$1 AND owner_user_id=$3 AND ((status='Pending' AND $2 IN ('Accepted','Rejected','Cancelled')) OR (status='Accepted' AND $2='Cancelled' AND payment_status<>'Paid') OR (status='Confirmed' AND $2 IN ('Equipment Dispatched','In Progress')) OR (status='Equipment Dispatched' AND $2='In Progress') OR (status='In Progress' AND $2='Completed')) RETURNING *",[id,status,user.id]);
       if(!q.rows.length) return fail(res,"Booking not found for this owner.",404);
       const b=q.rows[0];
       await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Farmer','Booking update',$2)",[b.farmer_user_id,"Your booking #"+id+" is now "+status+"."]);

@@ -102,8 +102,8 @@ export default async function(req,res) {
       if(user.name && user.role!==b.role) return res.status(409).json({error:'Account role cannot be changed.'});
       if(name.length<2||city.length<2||!state||pincode.length!==6||!["Farmer","Owner"].includes(b.role))
         return res.status(400).json({error:"Enter your name, role, city, state and valid 6-digit PIN code."});
-      const q=await db.query("UPDATE fx_app_users SET name=$2,role=$3,city=$4,district=$5,state=$6,pincode=$7,village=$8,updated_at=now() WHERE id=$1 RETURNING id,phone,name,role,city,district,state,pincode,village,phone_verified",
-        [user.id,name.slice(0,100),b.role,city.slice(0,100),String(b.district||"").slice(0,100),state.slice(0,80),pincode,String(b.village||"").slice(0,100)]);
+      const q=await db.query("UPDATE fx_app_users SET name=$2,role=$3,city=$4,district=$5,state=$6,pincode=$7,village=$8,details=$9::jsonb,updated_at=now() WHERE id=$1 RETURNING id,phone,name,role,city,district,state,pincode,village,phone_verified,email,details",
+        [user.id,name.slice(0,100),b.role,city.slice(0,100),String(b.district||"").slice(0,100),state.slice(0,80),pincode,String(b.village||"").slice(0,100),JSON.stringify(Object.fromEntries(["address","dob","language","acres","crop","other_crops","ownership"].map(k=>[k,String(b[k]||"").slice(0,300)])))]);
       return res.json({ok:true,user:{...q.rows[0],profile_complete:true}});
     }
     if(action==="logout") {
