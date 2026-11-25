@@ -1,4 +1,4 @@
-import { db, storage } from "hatchable";
+import { db, storage, email } from "hatchable";
 import { getFxUser } from "lib/fx-auth.js";
 
 export const access = "public";
@@ -18,7 +18,7 @@ export default async function(req,res) {
       const [equipment,bookings,transactions,messages,reviews,payouts,notifications,sums,counts]=await Promise.all([
         db.query("SELECT e.*,(SELECT AVG(r.rating) FROM reviews r WHERE r.equipment_id=e.id) AS rating FROM equipment e WHERE status='Available' OR owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
         db.query(user.role==="Farmer"
-          ? "SELECT b.*,(SELECT p.razorpay_payment_id FROM payment_attempts p WHERE p.booking_id=b.id AND p.status='Paid' LIMIT 1) payment_ref,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
+          ? "SELECT b.*,COALESCE((SELECT t.transaction_ref FROM transactions t WHERE t.booking_id=b.id),(SELECT p.razorpay_payment_id FROM payment_attempts p WHERE p.booking_id=b.id AND p.status='Paid' LIMIT 1)) payment_ref,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
           : "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.owner_user_id=$1 ORDER BY b.created_at DESC LIMIT 100",[user.id]),
         db.query("SELECT * FROM transactions WHERE booking_id IN (SELECT id FROM bookings WHERE status='Completed') AND owner_user_id=$1 ORDER BY rental_date DESC,id DESC LIMIT 100",[user.id]),
         db.query("SELECT m.* FROM messages m JOIN bookings b ON b.id=m.booking_id WHERE b.farmer_user_id=$1 OR b.owner_user_id=$1 ORDER BY m.created_at ASC LIMIT 200",[user.id]),
@@ -29,10 +29,11 @@ export default async function(req,res) {
         db.query("SELECT COUNT(*) FILTER (WHERE status='Completed') completed,COUNT(*) FILTER (WHERE status='Pending') pending,COUNT(*) FILTER (WHERE status IN ('Accepted','Confirmed','In Progress','Equipment Dispatched')) active FROM bookings WHERE "+(user.role==="Farmer"?"farmer_user_id":"owner_user_id")+"=$1",[user.id])
       ]);
       const equipmentRows=await Promise.all(equipment.rows.map(async e=>({...e,gallery:await Promise.all((e.photo_keys||[]).map(k=>storage.url(k))),image_url:e.image_key?await storage.url(e.image_key):e.image_url})));
-      const saved=await db.query("SELECT equipment_id FROM saved_machines WHERE user_id=$1",[user.id]);const busy=await db.query("SELECT equipment_id,start_date,end_date FROM bookings WHERE status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND end_date>=CURRENT_DATE");return res.json({saved:saved.rows.map(x=>String(x.equipment_id)),busy:busy.rows,user,equipment:equipmentRows,bookings:bookings.rows,transactions:transactions.rows,messages:messages.rows,reviews:reviews.rows,payouts:payouts.rows,notifications:notifications.rows,finance:sums.rows[0],counts:counts.rows[0]});
+      const saved=await db.query("SELECT equipment_id FROM saved_machines WHERE user_id=$1",[user.id]);const busy=await db.query("SELECT equipment_id,start_date,end_date FROM bookings WHERE status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND end_date>=CURRENT_DATE");const balance=await db.query("SELECT balance_paise FROM fx_wallet_accounts WHERE user_id=$1",[user.id]);return res.json({walletPaise:Number(balance.rows[0]?.balance_paise||0),saved:saved.rows.map(x=>String(x.equipment_id)),busy:busy.rows,user,equipment:equipmentRows,bookings:bookings.rows,transactions:transactions.rows,messages:messages.rows,reviews:reviews.rows,payouts:payouts.rows,notifications:notifications.rows,finance:sums.rows[0],counts:counts.rows[0]});
     }
 
     const body=req.body||{},action=String(body.action||"");
+    if(action==="rental_payment"){if(!["cash","wallet","collect"].includes(body.choice))return fail(res,"Unknown payment choice");const r=await db.query("SELECT fx_rental_payment($1,$2,$3) AS result",[Number(body.id),user.id,body.choice]);return r.rows[0].result==="ok"?res.json({ok:true}):fail(res,r.rows[0].result,409)}
     if(action==="save_machine"){const args=[user.id,Number(body.id)];await db.query(body.saved?"INSERT INTO saved_machines(user_id,equipment_id) VALUES($1,$2) ON CONFLICT DO NOTHING":"DELETE FROM saved_machines WHERE user_id=$1 AND equipment_id=$2",args);return res.json({ok:true})}
     if(action==="update_listing"){const price=Number(body.price);if(user.role!=="Owner"||!["Available","Paused","Retired"].includes(body.status)||!Number.isFinite(price)||price<=0)return fail(res,"Check price and availability");const r=await db.query("UPDATE equipment SET price=$1,status=$2 WHERE id=$3 AND owner_user_id=$4 RETURNING id",[price,body.status,Number(body.id),user.id]);return r.rows.length?res.json({ok:true}):fail(res,"Listing unavailable",404)}
     if(action==="create_equipment") {
@@ -58,6 +59,7 @@ export default async function(req,res) {
       const q=await db.query("INSERT INTO bookings(equipment_id,farmer_name,start_date,end_date,quantity,location,operation,base_amount,delivery_charges,security_deposit,platform_fee,total_amount,status,payment_status,farmer_user_id,owner_user_id,begins,ends,request_key,rate_snapshot,unit_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Pending','Not paid',$13,$14,$15,$16,$17,$18,$19) RETURNING *",
         [id,user.name,body.start_date,body.end_date,quantity,String(body.location||user.city).slice(0,120),String(body.operation||"Farm operation").slice(0,120),base,delivery,Number(e.deposit),fee,total,user.id,e.owner_user_id,begins.toISOString(),ends.toISOString(),body.request_key,e.price,e.unit]);
       await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Owner','New booking request',$2)",[e.owner_user_id,"New request for "+e.name+" from "+user.name+"."]);
+      if(user.email){try{await email.send({to:user.email,subject:"FarmXchange request #FX-"+q.rows[0].id+" received",text:"Your rental request for "+e.name+" has been received. Booking #FX-"+q.rows[0].id+". Dates: "+body.start_date+" to "+body.end_date+". Quoted total: INR "+total+". Awaiting owner approval. Open My Bookings for updates."})}catch{console.warn("Booking confirmation email unavailable; in-app confirmation retained.")}}
       return res.status(201).json({booking:q.rows[0],breakdown:{base,delivery,deposit:Number(e.deposit),fee,total}});
     }
 
