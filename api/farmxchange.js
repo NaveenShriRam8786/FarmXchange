@@ -1,0 +1,104 @@
+import { db, storage } from "hatchable";
+import { getFxUser } from "lib/fx-auth.js";
+
+export const access = "public";
+export const methods = ["GET","POST"];
+
+const money = n => Math.round(Number(n||0)*100)/100;
+const fail = (res,message,code=400) => res.status(code).json({error:message});
+
+export default async function(req,res) {
+  try {
+    const user=await getFxUser(req);
+    if(!user||!(user.phone_verified||user.email)||!user.name||!user.city||!user.state||!user.pincode)
+      return fail(res,"Sign in with a verified mobile number and complete your profile.",401);
+
+    if(req.method==="GET") {
+      const [equipment,bookings,transactions,messages,reviews,payouts,notifications,sums,counts]=await Promise.all([
+        db.query("SELECT * FROM equipment WHERE status='Available' OR owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
+        db.query(user.role==="Farmer"
+          ? "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.farmer_user_id=$1 ORDER BY b.created_at DESC LIMIT 100"
+          : "SELECT b.*,e.name AS equipment_name,e.owner_name FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.owner_user_id=$1 ORDER BY b.created_at DESC LIMIT 100",[user.id]),
+        db.query("SELECT * FROM transactions WHERE booking_id IN (SELECT id FROM bookings WHERE status='Completed') AND owner_user_id=$1 ORDER BY rental_date DESC,id DESC LIMIT 100",[user.id]),
+        db.query("SELECT m.* FROM messages m JOIN bookings b ON b.id=m.booking_id WHERE b.farmer_user_id=$1 OR b.owner_user_id=$1 ORDER BY m.created_at ASC LIMIT 200",[user.id]),
+        db.query("SELECT equipment_id,rating,comment,reviewer_name,created_at FROM reviews ORDER BY created_at DESC LIMIT 200"),
+        db.query("SELECT * FROM payouts WHERE owner_user_id=$1 ORDER BY created_at DESC",[user.id]),
+        db.query("SELECT * FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 30",[user.id]),
+        db.query("SELECT COALESCE(SUM(gross_amount),0) gross,COALESCE(SUM(commission),0) commission,COALESCE(SUM(deductions),0) deductions,COALESCE(SUM(net_amount) FILTER (WHERE status='Paid'),0) received,COALESCE(SUM(net_amount) FILTER (WHERE status='Pending'),0) pending FROM transactions WHERE booking_id IN (SELECT id FROM bookings WHERE status='Completed') AND owner_user_id=$1",[user.id]),
+        db.query("SELECT COUNT(*) FILTER (WHERE status='Completed') completed,COUNT(*) FILTER (WHERE status='Pending') pending,COUNT(*) FILTER (WHERE status IN ('Accepted','Confirmed','In Progress','Equipment Dispatched')) active FROM bookings WHERE "+(user.role==="Farmer"?"farmer_user_id":"owner_user_id")+"=$1",[user.id])
+      ]);
+      const equipmentRows=await Promise.all(equipment.rows.map(async e=>({...e,image_url:e.image_key?await storage.url(e.image_key):e.image_url})));
+      return res.json({user,equipment:equipmentRows,bookings:bookings.rows,transactions:transactions.rows,messages:messages.rows,reviews:reviews.rows,payouts:payouts.rows,notifications:notifications.rows,finance:sums.rows[0],counts:counts.rows[0]});
+    }
+
+    const body=req.body||{},action=String(body.action||"");
+    if(action==="create_equipment") {
+      if(user.role!=="Owner") return fail(res,"Only equipment owners can publish listings.",403);
+      const {name,category,brand,model,price,unit,location,image_key,description}=body;
+      if(!name||!category||!image_key||!String(image_key).startsWith("equipment/"+user.id+"/")||!Number.isFinite(Number(price))||Number(price)<=0)
+        return fail(res,"Equipment name, category, valid price and one uploaded equipment photo are required.");
+      const q=await db.query("INSERT INTO equipment(name,category,brand,model,owner_name,price,unit,deposit,rating,location,distance_km,image_url,image_key,image_credit,description,condition_label,capacity,operator_included,fuel_included,delivery_available,delivery_charges,owner_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,0,$9,0,'',$10,'Owner supplied photo',$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *",
+        [String(name).slice(0,100),String(category).slice(0,80),String(brand||"").slice(0,80),String(model||"").slice(0,80),user.name,money(price),String(unit||"day"),money(body.deposit),String(location||user.city).slice(0,100),String(image_key),String(description||"").slice(0,1200),String(body.condition_label||"Good"),String(body.capacity||""),!!body.operator_included,!!body.fuel_included,body.delivery_available!==false,money(body.delivery_charges),user.id]);
+      return res.status(201).json({equipment:q.rows[0]});
+    }
+
+    if(action==="create_booking") {
+      if(user.role!=="Farmer") return fail(res,"Only farmers can request equipment bookings.",403);
+      const id=Number(body.equipment_id),quantity=Number(body.quantity||1);
+      if(!id||!Number.isFinite(quantity)||quantity<=0||!body.start_date||!body.end_date||new Date(body.end_date)<new Date(body.start_date)) return fail(res,"Choose equipment, valid dates and quantity.");
+      const eq=await db.query("SELECT * FROM equipment WHERE id=$1 AND status='Available'",[id]);
+      if(!eq.rows.length) return fail(res,"Equipment is not available.",404);
+      if(eq.rows[0].owner_user_id===user.id) return fail(res,"You cannot book your own equipment.");
+      const overlaps=await db.query("SELECT id FROM bookings WHERE equipment_id=$1 AND status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND start_date <= $3::date AND end_date >= $2::date",[id,body.start_date,body.end_date]);
+      if(overlaps.rows.length) return fail(res,"This equipment already has a booking in that date range.",409);
+      const e=eq.rows[0],base=money(Number(e.price)*quantity),delivery=body.delivery===false?0:money(e.delivery_charges),fee=money(base*.05),total=money(base+delivery+Number(e.deposit)+fee);
+      const q=await db.query("INSERT INTO bookings(equipment_id,farmer_name,start_date,end_date,quantity,location,operation,base_amount,delivery_charges,security_deposit,platform_fee,total_amount,status,payment_status,farmer_user_id,owner_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Pending','Not paid',$13,$14) RETURNING *",
+        [id,user.name,body.start_date,body.end_date,quantity,String(body.location||user.city).slice(0,120),String(body.operation||"Farm operation").slice(0,120),base,delivery,Number(e.deposit),fee,total,user.id,e.owner_user_id]);
+      await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Owner','New booking request',$2)",[e.owner_user_id,"New request for "+e.name+" from "+user.name+"."]);
+      return res.status(201).json({booking:q.rows[0],breakdown:{base,delivery,deposit:Number(e.deposit),fee,total}});
+    }
+
+    if(action==="booking_status") {
+      if(user.role!=="Owner") return fail(res,"Only equipment owners can update booking requests.",403);
+      const id=Number(body.booking_id),status=String(body.status||"");
+      if(!id||!["Accepted","Rejected","Equipment Dispatched","In Progress","Completed","Cancelled"].includes(status)) return fail(res,"Invalid booking update.");
+      const q=await db.query("UPDATE bookings SET status=$2,completed_at=CASE WHEN $2='Completed' THEN now() ELSE completed_at END WHERE id=$1 AND owner_user_id=$3 AND ((status='Pending' AND $2 IN ('Accepted','Rejected','Cancelled')) OR (status='Accepted' AND $2='Cancelled' AND payment_status<>'Paid') OR (status='Confirmed' AND $2 IN ('Equipment Dispatched','In Progress')) OR (status='Equipment Dispatched' AND $2='In Progress') OR (status='In Progress' AND $2='Completed')) RETURNING *",[id,status,user.id]);
+      if(!q.rows.length) return fail(res,"Booking not found for this owner.",404);
+      const b=q.rows[0];
+      await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Farmer','Booking update',$2)",[b.farmer_user_id,"Your booking #"+id+" is now "+status+"."]);
+      return res.json({booking:b});
+    }
+
+    if(action==="message") {
+      const id=Number(body.booking_id);
+      if(!id||!String(body.body||"").trim()) return fail(res,"Select a booking and enter a message.");
+      const allowed=await db.query("SELECT id FROM bookings WHERE id=$1 AND (farmer_user_id=$2 OR owner_user_id=$2)",[id,user.id]);
+      if(!allowed.rows.length) return fail(res,"Booking not found for this account.",404);
+      const q=await db.query("INSERT INTO messages(booking_id,sender_role,sender_name,sender_user_id,body) VALUES($1,$2,$3,$4,$5) RETURNING *",[id,user.role,user.name,user.id,String(body.body).trim().slice(0,1000)]);
+      return res.status(201).json({message:q.rows[0]});
+    }
+
+    if(action==="review") {
+      if(user.role!=="Farmer") return fail(res,"Only farmers can leave rental reviews.",403);
+      const id=Number(body.booking_id),rating=Number(body.rating);
+      if(!id||rating<1||rating>5||!Number.isInteger(rating)) return fail(res,"Select a rating from 1 to 5.");
+      const b=await db.query("SELECT equipment_id FROM bookings WHERE id=$1 AND farmer_user_id=$2 AND status='Completed'",[id,user.id]);
+      if(!b.rows.length) return fail(res,"Only your completed bookings can receive a review.",404);
+      const q=await db.query("INSERT INTO reviews(booking_id,equipment_id,reviewer_name,reviewer_user_id,rating,comment) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[id,b.rows[0].equipment_id,user.name,user.id,rating,String(body.comment||"").slice(0,500)]);
+      return res.status(201).json({review:q.rows[0]});
+    }
+
+    if(action==="payout") return fail(res,"Real bank payouts are not enabled yet. No payout has been requested or transferred.",503);
+    if(action==="simulate_payment") return fail(res,"Simulated payments are disabled. Use the live Razorpay checkout once payment credentials are configured.",410);
+
+    if(action==="mark_notification_read") {
+      const q=await db.query("UPDATE notifications SET is_read=true WHERE id=$1 AND user_id=$2 RETURNING *",[Number(body.id),user.id]);
+      return res.json({notification:q.rows[0]||null});
+    }
+    return fail(res,"Unknown action.");
+  } catch(error) {
+    if (error?.code==="23505" || error?.code==="23P01") return fail(res,"This request conflicts with an existing booking or review.",409);
+    console.error("FarmXchange API error",error?.message||error);
+    return res.status(500).json({error:"The request could not be completed. Please try again."});
+  }
+}

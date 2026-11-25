@@ -1,0 +1,3 @@
+ALTER TABLE bookings ADD CONSTRAINT no_active_overlap EXCLUDE USING gist (int8range(equipment_id,equipment_id,'[]') WITH &&, daterange(start_date,end_date,'[]') WITH &&) WHERE (status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress'));
+CREATE UNIQUE INDEX one_verified_review ON reviews(booking_id,reviewer_user_id);
+CREATE UNIQUE INDEX one_open_order ON payment_attempts(booking_id) WHERE status='Created';

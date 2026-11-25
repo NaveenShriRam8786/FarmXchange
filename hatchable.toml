@@ -1,0 +1,33 @@
+[auth]
+enabled = true
+providers = ["email"]
+
+[[secret]]
+name = "TWILIO_ACCOUNT_SID"
+required = false
+description = "Twilio Account SID for live FarmXchange mobile OTP delivery."
+
+[[secret]]
+name = "TWILIO_AUTH_TOKEN"
+required = false
+description = "Twilio Auth Token for live server-side SMS verification."
+
+[[secret]]
+name = "TWILIO_VERIFY_SERVICE_SID"
+required = false
+description = "Twilio Verify Service SID for FarmXchange phone OTP."
+
+[[secret]]
+name = "RAZORPAY_KEY_ID"
+required = false
+description = "Razorpay live or test Key ID for FarmXchange checkout."
+
+[[secret]]
+name = "RAZORPAY_KEY_SECRET"
+required = false
+description = "Razorpay Key Secret for server-side order creation and payment signature verification."
+
+[[secret]]
+name = "RAZORPAY_WEBHOOK_SECRET"
+required = false
+description = "Razorpay webhook secret for verifying payment event notifications."
