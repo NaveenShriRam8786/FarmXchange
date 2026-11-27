@@ -1,3 +1,4 @@
+import { sendReceipt } from "lib/fx-receipt.js";
 import { db, config, webhooks } from "hatchable";
 export const access = "public";
 export const methods = ["POST"];
@@ -23,6 +24,7 @@ export default async function(req,res) {
               {sql:"INSERT INTO transactions(booking_id,farmer_name,equipment_name,rental_date,gross_amount,commission,deductions,net_amount,status,transaction_ref,owner_user_id,razorpay_payment_id) VALUES($1,$2,$3,$4,$5,$6,0,$7,'Paid',$8,$9,$10) ON CONFLICT(booking_id) DO UPDATE SET status='Paid',transaction_ref=EXCLUDED.transaction_ref,razorpay_payment_id=EXCLUDED.razorpay_payment_id",
                 params:[row.id,row.farmer_name,row.equipment_name,row.start_date,row.base_amount,commission,net,p.id,row.owner_user_id,p.id]}
             ]);
+            await sendReceipt(row.id);
           }
         }
       }

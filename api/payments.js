@@ -1,3 +1,4 @@
+import { sendReceipt } from "lib/fx-receipt.js";
 import { db, config, webhooks } from "hatchable";
 import { getFxUser } from "lib/fx-auth.js";
 
@@ -35,6 +36,7 @@ export default async function(req,res) {
       const booking=q.rows[0];
       if(booking.payment_status==="Paid") return res.status(409).json({error:"This booking is already paid."});
       if(booking.status!=="Accepted") return res.status(409).json({error:"This booking cannot be paid."});
+      if(new Date(booking.expires_at)<=new Date())return res.status(409).json({error:"The checkout hold has expired."});
       const c=await credentials();
       const existing=await db.query("SELECT * FROM payment_attempts WHERE booking_id=$1 AND status='Created' ORDER BY id DESC LIMIT 1",[bookingId]);if(existing.rows.length){const a=existing.rows[0];return res.json({key_id:c.keyId,order_id:a.razorpay_order_id,amount:a.amount_paise,currency:"INR",booking_id:bookingId,farmer_name:user.name,phone:user.phone});}
       const amountPaise=Math.round(Number(booking.total_amount)*100);
@@ -52,7 +54,7 @@ export default async function(req,res) {
       if(!orderId||!paymentId||!signature) return res.status(400).json({error:"Payment verification details are incomplete."});
       const attempt=await db.query("SELECT * FROM payment_attempts WHERE razorpay_order_id=$1 AND farmer_user_id=$2",[orderId,user.id]);
       if(!attempt.rows.length) return res.status(404).json({error:"Payment order not found."});
-      if(attempt.rows[0].status==="Paid") return res.json({ok:true,status:"Paid",payment_id:attempt.rows[0].razorpay_payment_id});
+      if(attempt.rows[0].status==="Paid"){await sendReceipt(attempt.rows[0].booking_id).catch(()=>console.error("Receipt email pending")); return res.json({ok:true,status:"Paid",booking_id:attempt.rows[0].booking_id,payment_id:attempt.rows[0].razorpay_payment_id});}
       const c=await credentials();
       const valid=await webhooks.verifyHmac({raw:orderId+"|"+paymentId,signature,secret:c.keySecret,algorithm:"sha256",encoding:"hex"});
       if(!valid) return res.status(400).json({error:"Payment signature verification failed."});
@@ -69,6 +71,7 @@ export default async function(req,res) {
         {sql:"INSERT INTO transactions(booking_id,farmer_name,equipment_name,rental_date,gross_amount,commission,deductions,net_amount,status,transaction_ref,owner_user_id,razorpay_payment_id) VALUES($1,$2,$3,$4,$5,$6,0,$7,'Paid',$8,$9,$10) ON CONFLICT(booking_id) DO UPDATE SET status='Paid',transaction_ref=EXCLUDED.transaction_ref,razorpay_payment_id=EXCLUDED.razorpay_payment_id",
           params:[row.id,row.farmer_name,row.equipment_name,row.start_date,row.base_amount,commission,net,paymentId,row.owner_user_id,paymentId]}
       ]);
+      await sendReceipt(row.id).catch(()=>console.error("Receipt email pending"));
       return res.json({ok:true,status:"Paid",payment_id:paymentId,booking_id:row.id});
     }
     return res.status(400).json({error:"Unknown payment action."});
