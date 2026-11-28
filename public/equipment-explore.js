@@ -1,20 +1,31 @@
+window.fxAvailableOn = function(payload,day) {
+  const occupied = rows => new Set((rows||[]).filter(b=>String(b.start_date).slice(0,10)<=day && String(b.end_date).slice(0,10)>=day).map(b=>String(b.equipment_id)));
+  const rented=occupied(payload.busy), held=occupied(payload.fleetBusy);
+  return [...payload.units.filter(e=>e.review_state==='verified' && e.status==='Available' && (!String(e.type_id).startsWith('FX-AP-') || e.drone_compliant) && !rented.has(String(e.id))),
+    ...payload.fleet.filter(e=>e.status==='Available' && !held.has(String(e.id)))];
+};
+window.fxRentalDay = () => new Date(Date.now()+19800000).toISOString().slice(0,10);
 window.fxBrowse = async function(root, options = {}) {
   const ta = options.lang === 'ta', tr = (en,tm) => ta ? tm : en;
   const h = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const ru = x => '₹'+Number(x).toLocaleString('en-IN');
   const q = sel => root.querySelector(sel);
-  let types, fleet=[], fleetBusy=[];
+  let types, payload;
   try {
     const response = await fetch('/api/catalogue');
     if (!response.ok) throw Error();
-    const payload=await response.json();types=payload.types;fleet=payload.fleet||[];fleetBusy=payload.fleetBusy||[];
+    payload=await response.json();types=payload.types;
     if(!options.units){options.units=payload.units||[];options.reserved=(e,date)=>(payload.busy||[]).some(b=>String(e.id)===String(b.equipment_id)&&String(b.start_date).slice(0,10)<=date&&String(b.end_date).slice(0,10)>=date);options.openUnit=id=>location.assign('/?equipment='+encodeURIComponent(id));}
+    if(options.units){
+      const owners=new Map(options.units.map(e=>[String(e.id),e]));
+      payload.units=payload.units.map(e=>({...e,location:owners.get(String(e.id))?.location||e.location}));
+    }
     if (!Array.isArray(types)) throw Error();
   } catch {
     root.innerHTML='<p>'+tr('The catalogue could not be loaded.','பட்டியலை ஏற்ற முடியவில்லை.')+'</p><button data-retry>'+tr('Retry','மீண்டும் முயலவும்')+'</button>';
     q('[data-retry]').onclick=()=>fxBrowse(root,options); return;
   }
-  const units=[...(options.units||[]),...fleet], filters={}, langCats=['நிலம் தயாரித்தல்','விதைப்பு மற்றும் நடவு','நீர்ப்பாசனம்','தெளிப்பு மற்றும் உரமிடுதல்','அறுவடை','அறுவடைக்குப் பின்','போக்குவரத்து','தோட்டக்கலை','சிறிய கைக்கருவிகள்','வேளாண் ட்ரோன்கள்'];
+  let units=[]; const filters={}, langCats=['நிலம் தயாரித்தல்','விதைப்பு மற்றும் நடவு','நீர்ப்பாசனம்','தெளிப்பு மற்றும் உரமிடுதல்','அறுவடை','அறுவடைக்குப் பின்','போக்குவரத்து','தோட்டக்கலை','சிறிய கைக்கருவிகள்','வேளாண் ட்ரோன்கள்'];
   const categories=window.FX_CATEGORIES;
   const cn=c=>ta?(langCats[categories.findIndex(v=>v.name===c)]||c):c;
   const op=(value,label)=>'<option value="'+h(value)+'">'+h(label)+'</option>';
@@ -27,7 +38,7 @@ window.fxBrowse = async function(root, options = {}) {
   let gps=null;
   q('[data-filter=date]').min=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
   const km=e=>{if(!gps||e.lat==null||e.lng==null)return Infinity;const r=Math.PI/180,a=(e.lat-gps.latitude)*r,b=(e.lng-gps.longitude)*r;return 12742*Math.asin(Math.min(1,Math.sqrt(Math.sin(a/2)**2+Math.cos(gps.latitude*r)*Math.cos(e.lat*r)*Math.sin(b/2)**2)))};
-  function matches(t){return units.filter(e=>e.type_id===t.id&&(e.catalogue_unit||e.review_state==='verified')&&e.status==='Available'&&(t.id.slice(3,5)!=='AP'||e.drone_compliant||e.catalogue_unit)&&(!e.catalogue_unit||!fleetBusy.some(b=>String(b.equipment_id)===String(e.id)&&b.start_date===(filters.date||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()))))&&(!options.reserved?.(e,filters.date||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())))&&(!filters.district||e.service_district===filters.district)&&(!filters.place||(e.location||'').toLowerCase().includes(filters.place.toLowerCase()))&&(!filters.operator||e.operator_included)&&(!filters.radius||km(e)<=Number(filters.radius)))}
+  function matches(t){return units.filter(e=>e.type_id===t.id&&(!filters.district||e.service_district===filters.district)&&(!filters.place||(e.location||'').toLowerCase().includes(filters.place.toLowerCase()))&&(!filters.operator||e.operator_included)&&(!filters.radius||km(e)<=Number(filters.radius)))}
   const extraPhotos={"FX-HV-001":["Elmschrat","CC BY-SA 4.0","01-rice_combine_harvester.jpg"],"FX-HV-002":["David Hawgood","CC BY-SA 2.0","Combine_harvester_cutting_wheat_field_-_geograph.org.uk_-_520759.jpg"],"FX-HV-003":["Ermell","CC BY-SA 4.0","Claas_Lexion_480-20080806-RM-133435.jpg"],"FX-HV-007":["The Rising Maratha","CC BY-SA 4.0","Groundnut_Digger_with_Vibration_Pads.jpg"],"FX-HV-008":["AVR bv","CC BY-SA 4.0","AVR_Puma_4.0_self-propelled_potato_harvester.jpg"],"FX-HV-009":["Gtmhim","CC BY-SA 4.0","Tractor_Driven_Onion_Harvester_-_Front_View.jpg"],"FX-HV-006":["Kimberly Vardeman","CC BY 2.0","John_Deere_cotton_harvester_kv01.jpg"],"FX-HV-011":["PekePON","CC BY-SA 3.0","Honda_Reaper-binder_T55_HCH.jpg"],"FX-AP-001":["Vis M","CC BY-SA 4.0","Sprinkler_drone.jpg"],"FX-IR-001":["Longhair","CC BY 2.5","Diesel_pump_irrigation.jpg"],"FX-SP-001":["Alan Murray-Rust","CC BY-SA 2.0","Seed_drill_-_geograph.org.uk_-_1771557.jpg"],"FX-TR-001":["SnapMeUp","CC BY-SA 4.0","Mahindra_Arjun_605_DI_tractor_with_trailer.JPG"],"FX-LP-002":["Evelyn Simak","CC BY-SA 2.0","1966_BMC_Mini_tractor_-_geograph.org.uk_-_5498049.jpg"],"FX-LP-003":["Bidemi Bernice","CC0","A_tractor_ploughing_a_farm_site.jpg"],"FX-LP-004":["Asurnipal","CC BY-SA 4.0","Kennelbach-MAN-tractor_(four-wheel_drive)r-Diesel-02ASD.jpg"],"FX-LP-005":["Timothy A. Gonsalves","CC BY-SA 4.0","Mitsubishi_Shakti_Power_Tiller_Coorg_Feb24_A7C_09418.jpg"],"FX-LP-006":["Dave Hitchborne","CC BY-SA 2.0","A_tractor_and_rotavator_tractor_mounted_tiller_at_Dalby_-_geograph.org.uk_-_554755.jpg"],"FX-LP-007":["Katzekorva","CC BY-SA 4.0","Disc_ploughs_in_field.jpg"],"FX-LP-009":["Kowloonese","CC BY 3.0","Disc_harrow_by_Case_IH.JPG"],"FX-LP-010":["Nigel Jones","CC BY-SA 2.0","Tractor_with_cultivator_-_geograph.org.uk_-_459621.jpg"],"FX-LP-014":["Sasu photography","CC BY-SA 4.0","Tractor_making_ridges.jpg"]};
   const photoRows=t=>{const a=(t.photos||[]).filter(x=>x.asset&&/^[A-Za-z0-9-]+$/.test(x.asset)).map(x=>({url:'/machinery/'+x.asset+'-480.webp',source:x.source,credit:x.credit,kind:x.kind,slot:x.slot}));const z=extraPhotos[t.id];if(z&&!a.some(x=>x.slot===1))a.push({url:'/catalogue-images/'+t.id+'-1.jpg',source:'https://commons.wikimedia.org/wiki/File:'+z[2],credit:z[0]+' · '+z[1],kind:'Reference photo',slot:1});return a.sort((x,y)=>x.slot-y.slot)};
   function photo(t,slot){
@@ -52,16 +63,17 @@ window.fxBrowse = async function(root, options = {}) {
   }
   const unitFilters=()=>filters.district||filters.place||filters.date||filters.radius||filters.operator||filters.live;
   function draw(){
+    units=window.fxAvailableOn(payload,filters.date||window.fxRentalDay());
     const words=(filters.query||'').toLowerCase().trim().split(/\s+/);
     const rows=types.map(t=>({t,u:matches(t)})).filter(({t,u})=>(!filters.category||t.category===filters.category)&&words.every(w=>[t.id,t.name,t.ta,t.category,t.specs.brand,t.specs.model,t.specs.detail,...u.map(e=>[e.name,e.model,e.brand,e.capacity,e.location].join(' '))].join(' ').toLowerCase().includes(w))&&(!filters.max||t.hour<=Number(filters.max))&&(!unitFilters()||(options.units?u.length:t.units>0&&!filters.district&&!filters.place&&!filters.date&&!filters.operator&&!filters.radius)));
     const nearest=u=>Math.min(...u.map(km)),newest=u=>Math.max(0,...u.map(e=>Date.parse(e.created_at)||0));
     rows.sort((a,b)=>filters.sort==='asc'?a.t.hour-b.t.hour:filters.sort==='desc'?b.t.hour-a.t.hour:filters.sort==='near'?nearest(a.u)-nearest(b.u):filters.sort==='recent'?newest(b.u)-newest(a.u):categories.findIndex(c=>c.name===a.t.category)-categories.findIndex(c=>c.name===b.t.category)||a.t.id.localeCompare(b.t.id));
-    q('[data-total]').textContent=rows.length+' '+tr('equipment types','இயந்திர வகைகள்');
+    q('[data-total]').textContent=rows.length+' '+tr('equipment types','இயந்திர வகைகள்')+' · '+rows.reduce((n,r)=>n+r.u.length,0)+' '+tr('pickup options','பிக்கப் வாய்ப்புகள்');
     grid.innerHTML=rows.map(({t,u})=>'<article>'+ photo(t,1)+'<div class="fx-body"><small>'+h(cn(t.category))+' · '+h(t.id)+'</small><h2>'+h(ta?t.ta:t.name)+'</h2><div>'+h(ta?t.name:t.ta)+'</div><p>'+h([t.specs.brand,t.specs.model].filter(Boolean).join(' ')||tr('Model not yet verified','மாடல் இன்னும் சரிபார்க்கப்படவில்லை'))+'</p><strong>'+ru(t.hour)+'</strong> / '+tr('hour · estimate','மணி · மதிப்பீடு')+'<p>'+tr('Pickup options','கிடைக்கும் இடங்கள்')+' · '+u.length+(u.some(e=>e.catalogue_unit)?' · '+tr('confirmation required','உறுதி தேவை'):'')+'</p><button data-type="'+h(t.id)+'">'+tr('View Details','விவரங்கள்')+'</button> '+bookButton(t)+'</div></article>').join('')||'<p>'+tr('No matches. Try a different filter.','பொருத்தங்கள் இல்லை. வடிகட்டியை மாற்றவும்.')+'</p>';
   }
   root.oninput=e=>{if(e.target.dataset.filter){filters[e.target.dataset.filter]=e.target.value;draw()}};
   root.onchange=root.oninput;
-  if(options.category&&options.category!=='All'){filters.category=options.category;q('[data-filter=category]').value=options.category}
+  if(options.category&&options.category!=='All'){filters.category=options.category;q('[data-filter=category]').value=options.category;filters.live='yes';q('[data-filter=live]').value='yes';filters.date=window.fxRentalDay();q('[data-filter=date]').value=filters.date}
   q('[data-gps]').onclick=()=>{const status=q('[data-location]');if(!navigator.geolocation){status.textContent=tr('Choose a service district.','மாவட்டத்தைத் தேர்ந்தெடுக்கவும்.');return}navigator.geolocation.getCurrentPosition(pos=>{gps=pos.coords;status.textContent=tr('Location detected','இருப்பிடம் கண்டறியப்பட்டது');draw()},()=>{status.textContent=tr('Location unavailable. Choose a district.','இருப்பிடம் கிடைக்கவில்லை. மாவட்டத்தைத் தேர்ந்தெடுக்கவும்.')},{timeout:12000})};
   if(options.query){filters.query=options.query;q('[data-filter=query]').value=options.query}
   grid.onclick=e=>{e.stopPropagation();const button=e.target.closest('[data-book-type]');if(button){book(types.find(t=>t.id===button.dataset.bookType));return}const id=e.target.closest('[data-type]')?.dataset.type;if(!id)return;const t=types.find(v=>v.id===id),u=matches(t);
