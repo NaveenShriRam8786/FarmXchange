@@ -33,6 +33,12 @@ export default async function(req,res) {
     }
 
     const body=req.body||{},action=String(body.action||"");
+    if(action==="thread"){
+      const id=Number(body.booking_id);
+      if(!Number.isSafeInteger(id)||id<1)return fail(res,"Invalid booking.");
+      const rows=await db.query("SELECT m.* FROM messages m JOIN bookings b ON b.id=m.booking_id WHERE b.id=$1 AND (b.owner_user_id=$2 OR b.farmer_user_id=$2) ORDER BY m.created_at,m.id",[id,user.id]);
+      return res.json({messages:rows.rows});
+    }
     if(action==="cancel_catalogue"){
       const change=await db.query("UPDATE fx_catalog_reservations SET cancelled=true WHERE id=$1 AND user_id=$2 RETURNING id",[String(body.id),user.id]);
       return change.rows.length?res.json({ok:true}):fail(res,"Booking unavailable.",404);
