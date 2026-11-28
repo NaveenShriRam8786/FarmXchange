@@ -141,9 +141,7 @@ function matchImage(p,name){
 function showMatchDetails(e,t,total,o,request){
   const photos=matchPhotos(e,t), spec=t?.specs||{}, location=e.location||e.service_district;
   const info=[['Pickup locality',location],['Rental date',o.date],['Rate',M(e.price)+' / '+e.unit],['Pickup estimate',M(total)],['Category',t?.category||e.category],['Brand / model', [e.brand||spec.brand,e.model||spec.model].filter(Boolean).join(' · ')],['Specifications',spec.detail],['Capacity',e.capacity],['Condition',e.condition_label],['Owner',e.owner_name]];
-  const videoSearch='https://www.youtube.com/results?search_query='+encodeURIComponent([e.brand||spec.brand,e.model||spec.model,e.name,'operation'].filter(Boolean).join(' '));
-  const video=t?.id==='FX-IR-012'?'<a href="https://www.youtube.com/watch?v=i0RClCIeliM" target="_blank" rel="noopener noreferrer">Watch a Rovatti PTO pump in operation ↗</a>':'<a href="'+E(videoSearch)+'" target="_blank" rel="noopener noreferrer">Search for operating videos on YouTube ↗</a>';
-  modal(E(e.name),'<div class="match-details">'+photos.map(p=>'<figure>'+matchImage(p,e.name)+'<figcaption>'+E(p.label)+'</figcaption></figure>').join('')+'<p>'+E(e.description||spec.use||'')+'</p><dl>'+info.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>').join('')+'</dl><h3>Operating videos</h3>'+video+'<p>'+ (e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn btn-primary" id="request-match">Request machine</button></div>');
+  modal(E(e.name),'<div class="match-details">'+photos.map(p=>'<figure>'+matchImage(p,e.name)+'<figcaption>'+E(p.label)+'</figcaption></figure>').join('')+'<p>'+E(e.description||spec.use||'')+'</p><dl>'+info.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>').join('')+'</dl><p>'+ (e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn btn-primary" id="request-match">Request machine</button></div>');
   $('#request-match').onclick=request;
 }
 async function smartRun(o) {
