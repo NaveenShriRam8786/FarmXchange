@@ -12,6 +12,7 @@
  for(const [kind,[label,desc]] of Object.entries(actions)){
  const b=document.createElement('button');b.type='button';b.className='fc-card';b.innerHTML='<span class="fc-mark">'+icon(shapes[kind])+'</span><strong>'+label+'</strong><span>'+desc+'</span>';
  b.onclick=()=>{if(kind==='Care')return window.fcSupport.open();section=kind;contacts=false;selected=input.value.trim();show();if(!selected)input.focus();};b.dataset.fcKind=kind;box.append(b)}
+ const team=document.createElement('button');team.type='button';team.className='fc-card';team.innerHTML='<span class="fc-mark">'+icon(shapes.FPO)+'</span><strong>'+window.fxEmployees.title()+'</strong><span>'+window.fxEmployees.description()+'</span>';team.onclick=window.fxEmployees.open;box.prepend(team);
  root.querySelector('#fc-work').onclick=()=>window.fcPartner.work();
  root.querySelector('#fc-search').onsubmit=e=>{e.preventDefault();selected=input.value.trim();if(!section)section='CHC';show()};
  function places(){return [...new Set([...(data?.places||[]).map(x=>x.village),...(data?.orgs||[]).flatMap(o=>o.villages||[])])]}
