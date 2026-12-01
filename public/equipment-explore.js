@@ -51,10 +51,10 @@ window.fxBrowse = async function(root, options = {}) {
   function listingNote(e){return e.catalogue_unit?' · '+'Catalogue pickup option; owner confirmation required':''}
   const bookLabel='Book Now';
   const bookButton=t=>'<button type="button" class="fx-book" data-book-type="'+h(t.id)+'">'+bookLabel+'</button>';
-  function openOffer(e){if(!e)return;if(e.catalogue_unit&&options.reserveFleet)options.reserveFleet(e,filters.date);else if(options.bookUnit)options.bookUnit(e.id,filters.date);else options.openUnit?.(e.id)}
+  function openOffer(e){if(!e)return;if(options.bookUnit && S.role==='Farmer'){window.fxMatchCheckout.explore(e,filters.date);return}if(e.catalogue_unit&&options.reserveFleet)options.reserveFleet(e,filters.date);else if(options.bookUnit)options.bookUnit(e.id,filters.date);else options.openUnit?.(e.id)}
   function book(t){
     const offers=matches(t).sort((a,b)=>{const d=km(a)-km(b);return Number.isFinite(d)?d:0});
-    if(!offers.length){if(options.requestType)options.requestType(t);return}
+    if(!offers.length){if(options.bookUnit && S.role==='Farmer'){window.fxMatchCheckout.explore({name:t.name,price:t.hour,unit:'hour',catalogue_unit:true,location:'Pickup to be confirmed'},filters.date);return}if(options.requestType)options.requestType(t);return}
     if(offers.length===1){openOffer(offers[0]);return}
     dialog.innerHTML='<h2>'+h(t.name)+'</h2><p>'+'Choose a pickup location'+'</p>'+offers.map(e=>'<button data-offer="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+ru(e.price)+' / '+h(e.unit)+'</button>').join('')+'<button data-close>'+'Close'+'</button>';
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
@@ -78,7 +78,7 @@ window.fxBrowse = async function(root, options = {}) {
   if(options.query){filters.query=options.query;q('[data-filter=query]').value=options.query}
   grid.onclick=e=>{e.stopPropagation();const button=e.target.closest('[data-book-type]');if(button){book(types.find(t=>t.id===button.dataset.bookType));return}const id=e.target.closest('[data-type]')?.dataset.type;if(!id)return;const t=types.find(v=>v.id===id),u=matches(t);
     dialog.innerHTML='<button data-close>'+'Close'+'</button><p>'+h(t.id)+' · '+h(cn(t.category))+'</p><h2>'+h(t.name)+'</h2><p>'+h(t.specs.use)+'</p><div class="fx-gallery">'+(photoRows(t).length?photoRows(t).map(p=>'<figure>'+photo(t,p.slot)+'</figure>').join(''):photo(t,1))+'</div>'+(photoRows(t).length?'<details><summary>Photo sources</summary>'+photoRows(t).map(p=>'<p>'+photoCaption(t,p.slot)+'</p>').join('')+'</details>':'')+'<p>'+'Reference brand and model / series'+' · '+h([t.specs.brand,t.specs.model||'Model not yet verified',t.specs.detail].filter(Boolean).join(' · '))+'</p>'+(t.specs.source?'<a target="_blank" rel="noopener" href="'+h(t.specs.source)+'">'+'Specification source'+'</a>':'')+'<p><b>'+ru(t.hour)+'</b> / '+'hour · catalogue estimate'+(t.acre?' · '+ru(t.acre)+' / '+'acre':'')+'</p>'+bookButton(t)+'<h3>'+'Pickup locations'+'</h3>'+ (u.length?u.map(e=>'<button data-unit="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+ru(e.price)+' / '+h(e.unit)+' · '+(t.service?'Request service':'View rental')+'</button>').join(''):!options.units&&t.units?'<a href="/">'+'Sign in for owner quotes'+'</a>':'<p>'+'No verified rental available for this selection.'+'</p>');
-    dialog.querySelector('[data-book-type]').onclick=()=>{dialog.close();book(t)};dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{dialog.close();(()=>{const e=u.find(x=>String(x.id)===b.dataset.unit);if(e.catalogue_unit)openOffer(e);else options.openUnit?.(e.id)})()});dialog.showModal();
+    dialog.querySelector('[data-book-type]').onclick=()=>{dialog.close();book(t)};dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{dialog.close();(()=>{const e=u.find(x=>String(x.id)===b.dataset.unit);if(e.catalogue_unit || (options.bookUnit && S.role==='Farmer'))openOffer(e);else options.openUnit?.(e.id)})()});dialog.showModal();
   };
   draw();
 };
