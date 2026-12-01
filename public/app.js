@@ -69,7 +69,7 @@ function equipment(){return (S.d.equipment||[]).filter(e=>(S.cat==="All"||e.cate
 function farmerHome(){return '<section class=hero><div class=eyebrow>Your farm. Your way.</div><h1>Good to see you, '+E(S.user?.name||"farmer")+' 👋</h1><p>Find the right machine for every season. Rent nearby equipment and grow more, with less investment.</p><div class=search-bar><input id=home-search placeholder="Search tractor, harvester, sprayer…"><button class="btn btn-primary" data-act=search>Find equipment →</button></div></section><div class=section-row><h2>Browse by category</h2><button data-view=explore>View all →</button></div>'+catHtml()+'<div class=section-row><h2>Recommended equipment near '+E(S.user?.city||"you")+'</h2><button data-view=explore>Explore →</button></div><div class=equipment-grid>'+S.d.equipment.slice(0,6).map(card).join("")+'</div><div class=panel style="margin-top:18px"><div class=eyebrow>FarmXchange Smart Match</div><h2>Find your best-fit machine</h2><p class=muted>Get transparent, rule-based suggestions based on your crop, budget and operation.</p><button class="btn btn-primary" data-view=smart>Try Smart Match →</button></div>'}
 function explore(){return '<section id="fx-browse" aria-live="polite">Loading equipment…</section>'}
 function bookings(){let a=S.d.bookings||[];if(S.role==="Farmer")a=a.filter(b=>b.farmer_user_id===S.user?.id);return a.map(b=>'<div class=booking-card><div class=panel-head><div><h3>'+E(b.equipment_name)+' · #FX-'+b.id+'</h3><p>'+E(b.farmer_name)+' · '+D(b.start_date)+' – '+D(b.end_date)+'</p></div><span class="status '+b.status.toLowerCase().replaceAll(" ","-")+'">'+E(b.status)+'</span></div><p>⌖ '+E(b.location)+' · '+E(b.operation)+'</p><p>'+E(b.quantity)+' '+E(b.unit_snapshot||'units')+' × '+M(b.rate_snapshot)+' · Deposit '+M(b.security_deposit)+' · Fee '+M(b.platform_fee)+' · Delivery '+M(b.delivery_charges)+'</p><p>Total <b>'+M(b.total_amount)+'</b> · Payment '+E(b.payment_status)+'</p><div class=action-row>'+window.fcSupport.button('FX',b.id)+(b.payment_ref?'<button class=btn data-receipt="'+b.id+'">View receipt</button>':'')+(b.status==="Completed"&&S.role==="Farmer"?'<button class=btn data-rate="'+b.id+'">Review rental</button>':'')+(b.status==="Accepted"?'<p>Payment deadline '+window.fxLocale.dateTag(b.expires_at,true)+' IST</p>':'')+(S.role==="Owner"&&b.status==="Pending"?'<button class="btn btn-primary btn-sm" data-act=status data-id="'+b.id+'" data-status=Accepted>Accept</button><button class="btn btn-danger btn-sm" data-act=status data-id="'+b.id+'" data-status=Rejected>Decline</button>':"")+(S.role==="Farmer"&&b.payment_status!=="Paid"&&b.status==="Accepted"?'<button class="btn btn-primary btn-sm" data-act=pay data-id="'+b.id+'">Pay securely</button>':"")+(S.role==="Owner"&&["Confirmed","Equipment Dispatched","In Progress"].includes(b.status)?'<button class="btn btn-light btn-sm" data-act=status data-id="'+b.id+'" data-status="'+(b.status==="Confirmed"?"Equipment Dispatched":b.status==="Equipment Dispatched"?"In Progress":"Completed")+'">Update rental</button>':"")+'</div></div>').join("")}
-function bookingsView(){return head("Rental activity",S.role==="Owner"?"Booking requests":"My bookings","Track requests, payments and rental progress.")+(fleetBookings()+bookings()+catalogueRequests()||'<div class=panel><div class=empty>No bookings yet.</div></div>')}
+function bookingsView(){return head("Rental activity",S.role==="Owner"?"Booking requests":"My bookings","Track requests, payments and rental progress.")+(window.fxMatchCheckout.list()+fleetBookings()+bookings()+catalogueRequests()||'<div class=panel><div class=empty>No bookings yet.</div></div>')}
 function pendingCatalogueCount(){
   return [...(S.d.reservations||[]),...(S.d.requests||[])].filter(r=>!r.cancelled&&r.owner_decision==='Pending'&&String(r.day||r.rental_day).slice(0,10)>=window.fxRentalDay()).length;
 }
@@ -142,7 +142,7 @@ function matchImage(p,name){
 function showMatchDetails(e,t,total,o,request){
   const photos=matchPhotos(e,t), spec=t?.specs||{}, location=e.location||e.service_district;
   const info=[['Pickup locality',location],['Rental date',o.date],['Rate',M(e.price)+' / '+e.unit],['Pickup estimate',M(total)],['Category',t?.category||e.category],['Brand / model', [e.brand||spec.brand,e.model||spec.model].filter(Boolean).join(' · ')],['Specifications',spec.detail],['Capacity',e.capacity],['Condition',e.condition_label],['Owner',e.owner_name]];
-  modal(E(e.name),'<div class="match-details">'+photos.map(p=>'<figure>'+matchImage(p,e.name)+'<figcaption>'+E(p.label)+'</figcaption></figure>').join('')+'<p>'+E(e.description||spec.use||'')+'</p><dl>'+info.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>').join('')+'</dl><p>'+ (e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn btn-primary" id="request-match">Request machine</button></div>');
+  modal(E(e.name),'<div class="match-details">'+photos.map(p=>'<figure>'+matchImage(p,e.name)+'<figcaption>'+E(p.label)+'</figcaption></figure>').join('')+'<p>'+E(e.description||spec.use||'')+'</p><dl>'+info.filter(x=>x[1]).map(([k,v])=>'<div><dt>'+E(k)+'</dt><dd>'+E(v)+'</dd></div>').join('')+'</dl><p>'+ (e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn btn-primary" id="request-match">Book now</button></div>');
   $('#request-match').onclick=request;
 }
 async function smartRun(o) {
@@ -183,7 +183,7 @@ async function smartRun(o) {
       [...groups.keys()].sort().map(place=>{
         const rows=groups.get(place), owners=rows.filter(x=>!x.e.catalogue_unit).length;
         return '<details class="panel" '+(groups.size===1?'open':'')+'><summary><b>'+E(place)+'</b> · '+owners+' owner listings · '+(rows.length-owners)+' catalogue pickup options</summary>'+
-          rows.sort((a,b)=>a.total-b.total).map(({e,total,index})=>'<div class="booking-card">'+matchPhotos(e,types.get(e.type_id)).slice(0,1).map(p=>matchImage(p,e.name)).join('')+'<b>'+E(e.name)+'</b><p>'+M(e.price)+' / '+E(e.unit)+' · Pickup estimate '+M(total)+'</p><p>'+(e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn" data-match-details="'+index+'">View details</button> <button class="btn" data-match="'+index+'">Request machine</button></div>').join('')+'</details>';
+          rows.sort((a,b)=>a.total-b.total).map(({e,total,index})=>'<div class="booking-card">'+matchPhotos(e,types.get(e.type_id)).slice(0,1).map(p=>matchImage(p,e.name)).join('')+'<b>'+E(e.name)+'</b><p>'+M(e.price)+' / '+E(e.unit)+' · Pickup estimate '+M(total)+'</p><p>'+(e.catalogue_unit?'Catalogue pickup · owner confirmation required':'Verified owner listing')+'</p><button class="btn" data-match-details="'+index+'">View details</button> <button class="btn" data-match="'+index+'">Book now</button></div>').join('')+'</details>';
       }).join('');
     root.onclick=ev=>{
       const detail=ev.target.closest('[data-match-details]');if(detail){
@@ -191,17 +191,8 @@ async function smartRun(o) {
         showMatchDetails(e,types.get(e.type_id),row.total,o,()=>root.querySelector('[data-match="'+index+'"]').click());return;
       }
       const button=ev.target.closest('[data-match]'); if(!button)return;
-      const e=matches[Number(button.dataset.match)];
-      if(e.catalogue_unit){reserveFleet(e,o.date);const f=$('#fleet-reserve');if(f){f.elements.hours.value=o.hours;f.oninput()}return}
-      bookModal(e.id);
-      const f=$('#book-form'),el=f.elements;
-      el.start_date.value=o.date;el.end_date.value=o.date;
-      const hourly=/^(hour|hr|hourly)$/i.test(e.unit);
-      const start=new Date(o.date+'T09:00:00Z');
-      const end=new Date(+start+(hourly?Number(o.hours)*3600000:(/acre/i.test(e.unit)?0:Number(o.days)-1)*86400000));
-      el.end_date.value=end.toISOString().slice(0,10);
-      if(hourly)el.end_time.value=end.toISOString().slice(11,16);
-      el.quantity.value=/acre/i.test(e.unit)?o.acres:o.days;quote();
+      const index=Number(button.dataset.match),row=[...groups.values()].flat().find(x=>x.index===index);
+      if(row)window.fxMatchCheckout.start(row.e,o,row);
     };
   } catch(error) {if(root.isConnected && root.dataset.request===request)root.textContent=error.message}
 }
