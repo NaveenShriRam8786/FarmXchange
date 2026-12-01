@@ -28,7 +28,7 @@ function dueDate(day,count,unit){
 }
 function start(e,o,row){
  const account=S.user.id,rent=Math.round(row.qty*Number(e.price)*100)/100,fee=e.catalogue_unit?0:Math.round(rent*5)/100,deposit=e.catalogue_unit?0:Number(e.deposit||0);
- const i={id:'FX-PI-'+crypto.randomUUID().slice(0,13).toUpperCase(),fieldArea:/acre/i.test(e.unit)?row.qty:window.fxField.area(),source:o.source||'Smart Match',name:S.user.name,machine:e.name,place:e.location||e.town||e.service_district||'',day:o.date,qty:row.qty,unit:e.unit,rate:Number(e.price),rent,fee,deposit,total:Math.round((rent+fee+deposit)*100)/100};
+ const i={id:'FX-PI-'+crypto.randomUUID().slice(0,13).toUpperCase(),source:o.source||'Smart Match',name:S.user.name,machine:e.name,place:e.location||e.town||e.service_district||'',day:o.date,qty:row.qty,unit:e.unit,rate:Number(e.price),rent,fee,deposit,total:Math.round((rent+fee+deposit)*100)/100};
  modal(label('Review booking'),'<div class="fxbill"><h3>'+E(i.machine)+'</h3><p>'+E(i.place)+' · '+E(dt(i.day+'T12:00:00Z',true))+'</p><p>'+E(i.qty)+' × '+E(M(i.rate))+' / '+label(i.unit)+'</p><p>'+label('Platform fee')+' · '+E(M(fee))+'</p><p>'+label('Security deposit')+' · '+E(M(deposit))+'</p><p class="sum">'+label('Total')+' · '+E(M(i.total))+'</p><small>'+label('No charge or equipment reservation will be made.')+'</small></div><button class="btn btn-primary" id="fx-pay">'+label('Continue to payment')+'</button>');
  document.querySelector('#fx-pay').onclick=()=>payment(i,account);
 }
@@ -43,9 +43,9 @@ function payment(i,account){
  form.onsubmit=ev=>{ev.preventDefault();i.method=f.method.value;if(i.method===methods[5]){const [n,u]=term();i.term=n+' '+tr(u==='weeks'?'Weeks':'Months');i.due=dueDate(window.fxRentalDay(),n,u)}
  modal(label('Payment'),'<div class="fxcash"><span class="fxcoin" aria-hidden="true">₹</span><p role="status">'+label('Processing payment…')+'</p></div>');const el=document.querySelector('.fxcash');
  setTimeout(()=>{if(!el.isConnected||S.user?.id!==account)return;i.at=new Date().toISOString();try{localStorage.setItem(key(),JSON.stringify([i,...history()]))}catch{toast(tr('Download this invoice to keep a copy.'))}
- const coin=el.querySelector('span');coin.classList.add('fxdone');coin.textContent='✓';el.querySelector('p').textContent=tr(i.due?'Credit period confirmed':'Payment completed')+' · '+tr('No money was collected.');const b=document.createElement('button');b.className='btn btn-primary';b.textContent=tr('View invoice');b.onclick=()=>invoice(i);el.append(b);el.insertAdjacentHTML('beforeend',window.fxField.tracker(i.id,i.fieldArea));},900)};
+ const coin=el.querySelector('span');coin.classList.add('fxdone');coin.textContent='✓';el.querySelector('p').textContent=tr(i.due?'Credit period confirmed':'Payment completed')+' · '+tr('No money was collected.');const b=document.createElement('button');b.className='btn btn-primary';b.textContent=tr('View invoice');b.onclick=()=>invoice(i);el.append(b);},900)};
 }
-function list(){if(S.role!=='Farmer')return '';let rows=history();if(!rows.length)return '';return '<section class="panel"><h2>'+label('Booking invoices')+'</h2>'+rows.map(i=>'<div class="booking-card"><b>'+E(i.machine)+'</b><p>'+E(dt(i.at))+' IST · '+E(M(i.total))+'</p><button class="btn" data-match-invoice="'+E(i.id)+'">View invoice</button>'+window.fxField.tracker(i.id,i.fieldArea)+'</div>').join('')+'</section>'}
+function list(){if(S.role!=='Farmer')return '';let rows=history();if(!rows.length)return '';return '<section class="panel"><h2>'+label('Booking invoices')+'</h2>'+rows.map(i=>'<div class="booking-card"><b>'+E(i.machine)+'</b><p>'+E(dt(i.at))+' IST · '+E(M(i.total))+'</p><button class="btn" data-match-invoice="'+E(i.id)+'">View invoice</button></div>').join('')+'</section>'}
 document.addEventListener('click',ev=>{let b=ev.target.closest('[data-match-invoice]');if(b&&S.user){let i=history().find(x=>x.id===b.dataset.matchInvoice);if(i)invoice(i)}});
 window.fxMatchCheckout={start,list,explore};
 })();
