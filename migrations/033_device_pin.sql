@@ -1,0 +1,1 @@
+CREATE TABLE fx_device_pin(device_hash text PRIMARY KEY, account_id text NOT NULL REFERENCES fx_app_users(id) ON DELETE CASCADE, verifier text NOT NULL, attempts integer NOT NULL DEFAULT 0, expires_at timestamptz NOT NULL);
