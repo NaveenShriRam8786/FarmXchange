@@ -1,6 +1,6 @@
 (() => {
   const languages = window.FX_LANGS;
-  const selectors = '#language-select,#app-language-select';
+  const selectors = 'select[data-language-picker]';
   const ignore = 'script,style,textarea,code,[contenteditable="true"],[translate="no"],select[data-language-picker]';
   const originals = new WeakMap(), attributes = ['placeholder','title','alt','aria-label'];
   const packs = new Map();
@@ -33,7 +33,21 @@
     for(const key of attributes)if(node.hasAttribute(key))localize(node,key,()=>node.getAttribute(key),v=>node.setAttribute(key,v));
     for(const child of node.childNodes)visit(child);
   }
+  function formatDate(date,withTime){
+    const options={day:'numeric',month:'short',timeZone:'Asia/Kolkata'};
+    if(withTime)Object.assign(options,{year:'numeric',hour:'numeric',minute:'2-digit'});
+    return new Intl.DateTimeFormat(current+'-IN',options).format(date);
+  }
+  function dateTag(value,withTime=false){
+    const date=new Date(value);
+    if(!Number.isFinite(date.getTime()))return '—';
+    return '<time translate="no" datetime="'+date.toISOString()+'" data-fx-date="'+(withTime?'time':'date')+'">'+formatDate(date,withTime)+'</time>';
+  }
   function sync(){
+    for(const element of document.querySelectorAll('time[data-fx-date]')){
+      const date=new Date(element.dateTime);
+      if(Number.isFinite(date.getTime()))element.textContent=formatDate(date,element.dataset.fxDate==='time');
+    }
     document.documentElement.lang=current;
     document.querySelectorAll(selectors).forEach(el=>{el.value=current});
     if(document.body)visit(document.body);
@@ -51,7 +65,7 @@
       packs.delete(lang);if(ticket===sequence){sync();if(typeof toast==='function')toast('Could not load the selected language. Please try again.')}return;
     }
     if(ticket!==sequence)return;
-    dictionary=new Map(Object.entries(entries).map(([k,v])=>[normalize(k),v]));
+    dictionary=new Map(Object.entries({...entries,...window.fxPageWords?.[lang],...window.fcWords?.[lang]}).map(([k,v])=>[normalize(k),v]));
     const phrases=[...dictionary.keys()].filter(Boolean).sort((a,b)=>b.length-a.length).map(escapeRegex);
     const identifier='(?:[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|https?://[^\\s]+|(?:FX|FC|RQ)-[\\w-]+)';
     matcher=phrases.length?new RegExp(identifier+'|(?<![\\p{L}\\p{N}_])(?:'+phrases.join('|')+')(?![\\p{L}\\p{N}_])','giu'):null;
@@ -86,6 +100,6 @@
     document.addEventListener('change',ev=>{if(ev.target.matches(selectors))select(ev.target.value)});
     select(localStorage.getItem('fx-lang')||'en');
   }
-  window.fxLocale={translate,sync,select,options,get lang(){return current},searchText(s){return (s+' '+translate(s)).toLowerCase()}};
+  window.fxLocale={translate,sync,select,options,dateTag,get lang(){return current},searchText(s){return (s+' '+translate(s)).toLowerCase()}};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

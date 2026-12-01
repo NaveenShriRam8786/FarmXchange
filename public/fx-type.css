@@ -1,0 +1,9 @@
+:root{--fx-ui-font:Inter,"Noto Sans Tamil","Noto Sans Malayalam","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Devanagari",system-ui,-apple-system,"Segoe UI",sans-serif}
+html body,body .pilot,body .fx-browser,.pilot-form,.app-shell{font-family:var(--fx-ui-font);font-size:1rem;line-height:1.5}
+body :is(button,input,select,textarea){font-family:var(--fx-ui-font)}
+body :is(label,button){line-height:1.45}
+html:not([lang="en"]) :is(h1,h2,h3,h4,.eyebrow,.section-row,.nav-item,.mobile-nav,.status,.btn){letter-spacing:normal;line-height:1.5}
+.fx-page-language{display:inline-flex;align-items:center;gap:.55rem;color:#24432b;font-size:.95rem}
+.fx-page-language select{max-width:100%;min-height:44px;border:1px solid #afc5af;border-radius:.6rem;padding:.4rem .75rem;background:white;color:inherit}
+@media(max-width:640px){input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:1rem}}
+@media print{.fx-page-language{display:none}}
