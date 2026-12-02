@@ -97,7 +97,7 @@ function profile(){return head("Account","Your profile","Your verified FarmXchan
 function smart() {
   const date = new Date(Date.now() + 86400000 + 19800000).toISOString().slice(0,10);
   return head('FarmXchange Smart Match','Find machines by locality','Search by machine name and rental date to see pickup options in each town.') +
-    '<div class="panel"><form id="smart-form"><div class="form-grid"><label>Machine name or model<input name="machine" placeholder="e.g. Utility Tractor"></label>' +
+    '<div class="panel"><form id="smart-form"><button type="button" class="btn btn-outline" onclick="window.fxVoice.open()">🎙 Voice assistant</button><div class="form-grid"><label>Machine name or model<input name="machine" placeholder="e.g. Utility Tractor"></label>' +
     '<label>Town, village or district<input name="location" placeholder="All locations" value="'+E(S.user?.city||'')+'"></label>' +
     '<label>Category<select name="operation"><option value="">All categories</option>'+C.map(c=>'<option>'+E(c[0])+'</option>').join('')+'</select></label>' +
     '<label>Rental date<input type="date" name="date" min="'+date+'" value="'+date+'" required></label>' +

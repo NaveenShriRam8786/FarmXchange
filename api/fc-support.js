@@ -2,7 +2,7 @@ import { db } from 'hatchable';
 import { getFxUser } from 'lib/fx-auth.js';
 export const access='public';
 export const methods=['GET','POST'];
-const categories=['Account','Booking','Payment','Cancellation','Equipment arrival','Other'];
+const categories=['Account','Booking','Payment','Cancellation','Equipment arrival','Breakdown','Callback request','Other'];
 const langs=['en','ta','ml','te','kn','hi'];
 const refs={
   FX:{column:'booking_id',query:'SELECT id FROM bookings WHERE id=$1 AND (farmer_user_id=$2 OR owner_user_id=$2)'},

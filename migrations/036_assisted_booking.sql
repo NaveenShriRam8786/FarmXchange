@@ -1,0 +1,1 @@
+ALTER TABLE bookings ADD COLUMN driver_user_id text REFERENCES fx_app_users(id); CREATE UNIQUE INDEX fx_walkin_request ON bookings(fc_created_by,request_key) WHERE fc_created_by IS NOT NULL AND farmer_user_id IS NULL;

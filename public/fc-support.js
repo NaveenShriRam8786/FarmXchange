@@ -4,7 +4,7 @@ const en=rows.en.split('|'), packs=Object.fromEntries(Object.entries(rows).map((
 const lang=()=>window.fxLocale?.lang||'en';
 const tr=key=>(packs[lang()]||en)[en.indexOf(key)]||key;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cats=['Account','Booking','Payment','Cancellation','Equipment arrival','Other'];
+const cats=['Account','Booking','Payment','Cancellation','Equipment arrival','Breakdown','Callback request','Other'];
 const refOf=r=>r.booking_id?'FX-'+r.booking_id:r.reservation_id?'FC-'+r.reservation_id:r.inquiry_id?'RQ-'+r.inquiry_id:'';
 let dialog=null,ref='',seq=0,model=null,notice='',key='',draft={};
 function button(kind,id){return '<button type="button" class="btn btn-light btn-sm" translate="no" data-fc-help="'+esc(kind+'-'+id)+'">'+tr('Get Help')+'</button>'}

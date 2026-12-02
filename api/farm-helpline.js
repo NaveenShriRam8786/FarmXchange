@@ -1,0 +1,6 @@
+import {config,db} from 'hatchable';
+import {getFxUser} from 'lib/fx-auth.js';
+export const access='public';export const methods=['GET','POST'];
+export default async function(req,res){const u=await getFxUser(req);if(!u?.id)return res.status(401).json({error:'Sign in required'});const raw=String(await config.get('farm_helpline')||'').replace(/[ ()-]/g,'');const phone=/^\+[1-9]\d{7,14}$/.test(raw)?raw:null;const staff=(await db.query('SELECT 1 FROM fc_support_staff WHERE user_id=$1',[u.id])).rows.length>0;
+ if(req.method==='POST'){if(!staff)return res.status(403).json({error:'Staff access required'});const b=req.body||{};if(!['Booking','Breakdown','Complaint'].includes(b.reason)||typeof b.note!=='string'||!b.note.trim()||b.note.length>1500)return res.status(400).json({error:'Check details'});const result=await db.query('UPDATE fx_phone_callback SET reason=$2,note=$3,handled_by=$4 WHERE id=$1 AND handled_by IS NULL RETURNING id',[String(b.id),b.reason,b.note.trim(),u.id]);return res.status(result.rows.length?200:409).json({saved:!!result.rows.length})}
+ const list=staff?(await db.query('SELECT id,phone,reason,note,created_at FROM fx_phone_callback ORDER BY created_at DESC LIMIT 100')).rows:[];return res.json({phone,staff,list});}

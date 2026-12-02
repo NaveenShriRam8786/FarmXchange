@@ -1,0 +1,1 @@
+CREATE TABLE fx_phone_callback(id bigserial PRIMARY KEY,call_sid text NOT NULL UNIQUE,phone text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),reason text,note text,handled_by text REFERENCES fx_app_users(id));

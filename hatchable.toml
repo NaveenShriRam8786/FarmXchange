@@ -31,3 +31,12 @@ description = "Razorpay Key Secret for server-side order creation and payment si
 name = "RAZORPAY_WEBHOOK_SECRET"
 required = false
 description = "Razorpay webhook secret for verifying payment event notifications."
+[ai]
+required = false
+description = "Interpret multilingual farm machinery requests."
+
+[[config]]
+name = "farm_helpline"
+type = "string"
+label = "Activated FarmXchange incoming voice number"
+help = "Enter your owned E.164 number after routing Twilio incoming voice POST to https://farmxchange.in/api/missed-call."
