@@ -1,0 +1,1 @@
+CREATE TABLE fx_profile_photo(account_id text PRIMARY KEY REFERENCES fx_app_users(id) ON DELETE CASCADE, photo text NOT NULL CHECK(length(photo)<=120000));
