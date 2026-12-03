@@ -23,3 +23,31 @@
     text-align: center;
   }
 }
+#auth-shell .pilot-nav img {
+  width: clamp(216px, 22vw, 292px);
+  height: auto;
+}
+#auth-shell .fx-sunset {
+  min-height: clamp(355px, 63svh, 650px);
+  padding: clamp(26px, 3.2vw, 48px);
+}
+#auth-shell .fx-sunset h2 {
+  max-width: 31ch;
+  font-size: clamp(23px, 2.15vw, 34px);
+  line-height: 1.32;
+}
+@media (min-width: 721px) {
+  #auth-shell .pilot-main {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    column-gap: clamp(28px, 4vw, 64px);
+  }
+  #auth-shell .pilot-form { max-width: 480px; justify-self: center; }
+}
+@media (max-width: 720px) {
+  #auth-shell .pilot-nav img { width: min(51vw, 218px); }
+  #auth-shell .fx-sunset {
+    min-height: clamp(222px, 58vw, 315px);
+    padding: 22px;
+  }
+  #auth-shell .fx-sunset h2 { font-size: clamp(19px, 4.7vw, 23px); }
+}
