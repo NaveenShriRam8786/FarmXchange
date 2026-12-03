@@ -16,6 +16,7 @@ function invoice(i){modal(E(tr('Invoice')),body(i)+'<div class="action-row"><but
  document.querySelector('#fx-download').onclick=()=>{const url=URL.createObjectURL(new Blob([html()],{type:'text/html;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=i.id+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}}
 const label=s=>E(tr(s));
 function explore(e,day){
+ if(e.work_terms)return fxWork.reserve(e,day);
  const floor=window.fxRentalDay();
  modal(label('Review booking'),'<form id="fx-rental" class="fxchoices"><h3>'+E(e.name)+'</h3><p>'+E(M(e.price))+' / '+label(e.unit)+'</p><label>'+label('Rental date')+'<input type="date" name="day" required min="'+floor+'" value="'+E(day||floor)+'"></label><label>'+label('Quantity')+' · '+label(e.unit)+'<input type="number" name="quantity" required min="1" step="1" value="1"></label><button class="btn btn-primary">'+label('Review booking')+'</button></form>');
  document.querySelector('#fx-rental').onsubmit=ev=>{ev.preventDefault();const f=ev.currentTarget.elements;start(e,{date:f.day.value,source:'Explore'},{qty:Number(f.quantity.value)})};
@@ -27,6 +28,7 @@ function dueDate(day,count,unit){
  return d.toISOString().slice(0,10);
 }
 function start(e,o,row){
+ if(e.work_terms)return fxWork.reserve(e,o.date);
  const account=S.user.id,rent=Math.round(row.qty*Number(e.price)*100)/100,fee=e.catalogue_unit?0:Math.round(rent*5)/100,deposit=e.catalogue_unit?0:Number(e.deposit||0);
  const i={id:'FX-PI-'+crypto.randomUUID().slice(0,13).toUpperCase(),source:o.source||'Smart Match',name:S.user.name,machine:e.name,place:e.location||e.town||e.service_district||'',day:o.date,qty:row.qty,unit:e.unit,rate:Number(e.price),rent,fee,deposit,total:Math.round((rent+fee+deposit)*100)/100};
  modal(label('Review booking'),'<div class="fxbill"><h3>'+E(i.machine)+'</h3><p>'+E(i.place)+' · '+E(dt(i.day+'T12:00:00Z',true))+'</p><p>'+E(i.qty)+' × '+E(M(i.rate))+' / '+label(i.unit)+'</p><p>'+label('Platform fee')+' · '+E(M(fee))+'</p><p>'+label('Security deposit')+' · '+E(M(deposit))+'</p><p class="sum">'+label('Total')+' · '+E(M(i.total))+'</p><small>'+label('No charge or equipment reservation will be made.')+'</small></div><button class="btn btn-primary" id="fx-pay">'+label('Continue to payment')+'</button>');
