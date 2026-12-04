@@ -63,3 +63,8 @@
 .fx-statement .action-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
 .fx-statement select {font:inherit;max-width:100%;padding:.45rem}
 .fx-statement th,.fx-statement td{text-align:left;padding:8px}.fx-statement td:last-child{text-align:right}
+#auth-shell .fx-sunset{display:block;position:relative;overflow:hidden;background:transparent}
+#auth-shell .fx-sunset-photo{display:block;position:static;width:100%;height:auto}
+#auth-shell .fx-sunset h2{box-sizing:border-box;position:absolute;z-index:1;bottom:0;inset-inline:0;padding:clamp(24px,6vw,75px) clamp(18px,3vw,40px) clamp(18px,3vw,32px);color:white;background:linear-gradient(transparent,rgba(12,20,14,.62));text-shadow:0 1px 4px #132419}
+.crew .fx-uniform{position:relative}.fx-employees .crew .fx-shirt-badge{position:absolute;width:22%;height:auto;aspect-ratio:auto;object-fit:contain;left:59%;bottom:6%;border-radius:0;transform:rotate(-3deg)}
+.fx-analysis-select{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.fx-analysis-select select{font:inherit;padding:8px;border:1px solid #adbfaf;border-radius:6px}
