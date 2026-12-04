@@ -6,7 +6,7 @@
  const norm=s=>String(s||'').trim().toLowerCase();
  function home(){
  const root=document.querySelector('#view');
- root.innerHTML='<div class="fc-page"><button class="fc-back" data-view="home">Back to dashboard</button><h1>Farm Connect</h1><form id="fc-search"><label for="fc-village">Service village</label><div class="fc-search-row"><input id="fc-village" list="fc-places" maxlength="100" autocomplete="off" required><datalist id="fc-places"></datalist><button class="btn btn-primary">Search</button><button type="button" class="btn" id="fc-locate">Use my location</button></div></form><p id="fc-note" role="status"></p><div class="fc-options"></div><section id="fc-results" aria-live="polite"></section><button class="btn" id="fc-work">Manage partner requests</button> <a class="btn" href="/catalogue-editions.html" target="_blank" rel="noopener">Equipment catalogue</a></div>';
+ root.innerHTML='<div class="fc-page"><button class="fc-back" data-view="home">Back to dashboard</button><h1>Farm Connect</h1><form id="fc-search"><label for="fc-village">Service village</label><div class="fc-search-row"><input id="fc-village" list="fc-places" maxlength="100" autocomplete="off" required><datalist id="fc-places"></datalist><button class="btn btn-primary">Search</button><button type="button" class="btn" id="fc-locate">Use my location</button></div></form><p id="fc-note" role="status"></p><div class="fc-options"></div><section id="fc-results" aria-live="polite"></section><button class="btn" id="fc-work">Manage partner requests</button> <a class="btn" href="/equipment-guide.html" target="_blank" rel="noopener">Equipment guide</a></div>';
  const box=root.querySelector('.fc-options'),input=root.querySelector('#fc-village'),note=root.querySelector('#fc-note');
  selected=selected||S.user?.village||'';input.value=selected;
  for(const [kind,[label,desc]] of Object.entries(actions)){
@@ -23,6 +23,14 @@
  const out=root.querySelector('#fc-results');if(!out)return;out.replaceChildren();box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fcKind===section)));
  if(!section)return;
  const heading=document.createElement('h2');heading.textContent=actions[section][0];out.append(heading);
+ if(section==='CHC'||section==='FPO'){
+   const official=document.createElement('article');official.className='fc-record';
+   const link=document.createElement('a');link.className='btn';link.target='_blank';link.rel='noopener noreferrer';
+   if(section==='CHC'){link.textContent='Government machinery hire · Tamil Nadu e-Vadagai';link.href='https://kooturavu.tn.gov.in/services/evadagai'}
+   else{link.textContent='Coimbatore district · Government FPO directory';link.href='https://www.tnagriculture.in/dashboard/report/13_13.pdf';
+     const names=document.createElement('p');names.translate=false;names.textContent='Kovai Farmer Producer Company Ltd. (KG Chavadi) · Karpaga Viruksham Coconut Producer Company Ltd. (Pollachi)';official.append(names)}
+   official.append(link);out.append(official)
+ }
  if(!selected){out.insertAdjacentHTML('beforeend','<p>Choose a service village to see local contacts.</p>');return}
  if(!data)return;
  const options=document.createElement('div');options.className='fc-tabs';for(const [caption,current,set] of [['Booking available',onlyBookable,v=>onlyBookable=v],['Phone available',onlyPhone,v=>onlyPhone=v]]){const b=document.createElement('button');b.textContent=caption;b.setAttribute('aria-pressed',String(current));b.onclick=()=>{set(!current);show()};options.append(b)}out.append(options);
