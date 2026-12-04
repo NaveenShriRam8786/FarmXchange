@@ -51,3 +51,15 @@
   }
   #auth-shell .fx-sunset h2 { font-size: clamp(19px, 4.7vw, 23px); }
 }
+#auth-shell .fx-sunset {padding:0;min-height:0;display:grid;align-content:start;background:#163d2c}
+#auth-shell .fx-sunset-photo {position:static;display:block;width:100%;height:auto;object-fit:contain;z-index:auto}
+#auth-shell .fx-sunset::after{content:none}
+#auth-shell .fx-sunset h2{padding:clamp(16px,2vw,30px);margin:0;max-width:none}
+.main,.view,.panel,.stat-card,.fc-card{min-width:0}
+.fx-employees .crew{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.fx-employees .crew article{margin:0;padding:12px;border:1px solid #d6e3d9;border-radius:12px}
+.fx-employees .crew img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.fx-employees .crew h3,.fx-employees .crew p{margin:.35em 0}
+.fx-statement .action-row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.fx-statement select {font:inherit;max-width:100%;padding:.45rem}
+.fx-statement th,.fx-statement td{text-align:left;padding:8px}.fx-statement td:last-child{text-align:right}

@@ -2,7 +2,7 @@
  const shapes={"connect":"<path d=\"M12 13V9c-5 0-8-3-8-7 5 0 8 2 8 7 0-5 3-7 8-7 0 4-3 7-8 7m0 4-8 5m8-5 8 5m-8-5v5\"/><circle cx=\"4\" cy=\"20\" r=\"1.6\"/><circle cx=\"12\" cy=\"20\" r=\"1.6\"/><circle cx=\"20\" cy=\"20\" r=\"1.6\"/>","CHC":"<circle cx=\"7\" cy=\"16\" r=\"4\"/><circle cx=\"19\" cy=\"18\" r=\"2.5\"/><path d=\"M3 12V5h8l3 9h5l2 2M5 5v6m6 5h5M2 4h10\"/>","FPO":"<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M2 20v-2a7 7 0 0 1 14 0v2m0-15a3 3 0 0 1 0 6m2 3c3 0 4 3 4 6\"/>","Booth":"<path d=\"m3 10 2-6h14l2 6M3 10c0 3 4 4 6 1 2 3 5 3 7 0 2 3 5 2 5-1M5 13v7h14v-7m-10 7v-6h5v6\"/>","Care":"<path d=\"M4 13v-2a8 8 0 0 1 16 0v6c0 3-2 4-5 4\"/><rect x=\"2\" y=\"11\" width=\"5\" height=\"7\" rx=\"2\"/><rect x=\"17\" y=\"11\" width=\"5\" height=\"7\" rx=\"2\"/>"};
  const icon=(shape)=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+shape+'</svg>';
  const actions={CHC:['Hire from a CHC','Rent machinery from a Custom Hiring Centre.'],FPO:['Connect with an FPO','Arrange machinery together through a Farmer Producer Organisation.'],Booth:['Find a Local Help Booth','Find in-person help and local contacts.'],Care:['Get Customer Care','Track a booking issue or ask for help.']};
- let data=null,selected='',section='',contacts=false;
+ let onlyBookable=false,onlyPhone=false;let data=null,selected='',section='',contacts=false;
  const norm=s=>String(s||'').trim().toLowerCase();
  function home(){
  const root=document.querySelector('#view');
@@ -25,9 +25,10 @@
  const heading=document.createElement('h2');heading.textContent=actions[section][0];out.append(heading);
  if(!selected){out.insertAdjacentHTML('beforeend','<p>Choose a service village to see local contacts.</p>');return}
  if(!data)return;
+ const options=document.createElement('div');options.className='fc-tabs';for(const [caption,current,set] of [['Booking available',onlyBookable,v=>onlyBookable=v],['Phone available',onlyPhone,v=>onlyPhone=v]]){const b=document.createElement('button');b.textContent=caption;b.setAttribute('aria-pressed',String(current));b.onclick=()=>{set(!current);show()};options.append(b)}out.append(options);
  if(section==='Booth'){let tabs=document.createElement('div');tabs.className='fc-tabs';for(const [i,label] of ['Find a Booth','Booth Contacts'].entries()){let btn=document.createElement('button');btn.textContent=label;btn.setAttribute('aria-pressed',String(contacts===!!i));btn.onclick=()=>{contacts=!!i;show()};tabs.append(btn)}out.append(tabs)}
- const found=data.orgs.filter(o=>(o.kind===section||(section==='Booth'&&o.kind==='Office'))&&(o.villages||[]).some(v=>norm(v)===norm(selected))&&(!contacts||o.phone));
- if(!found.length){out.insertAdjacentHTML('beforeend','<p>No verified coverage for this village yet.</p><button class="btn fc-other">Search another area</button>');out.querySelector('.fc-other').onclick=suggest;return}
+ const found=data.orgs.filter(o=>(o.kind===section||(section==='Booth'&&o.kind==='Office'))&&(o.villages||[]).some(v=>norm(v)===norm(selected))&&(!onlyBookable||(o.partner&&o.active_villages?.some(v=>norm(v)===norm(selected))))&&(!(contacts||onlyPhone)||o.phone));
+ if(!found.length){out.insertAdjacentHTML('beforeend','<p>No centres match this village and filters.</p><button class="btn fc-other">Search another area</button>');out.querySelector('.fc-other').onclick=suggest;return}
  for(const o of found){const article=document.createElement('article');article.className='fc-record';const title=o.kind==='Office'?'Agricultural Information Centre':o.kind;article.innerHTML='<small>'+E(title)+'</small><h3 translate="no">'+E(o.name)+'</h3>';
  const active=o.partner&&o.active_villages.some(v=>norm(v)===norm(selected));
  if(!contacts){for(const [k,v] of [['Service villages',o.villages.join(', ')],['Services',o.services],['Address',o.address],['Opening hours',o.hours||'Contact the centre for hours.']]){if(v)article.insertAdjacentHTML('beforeend','<p><b>'+k+'</b> · <span>'+E(v)+'</span></p>')}}
