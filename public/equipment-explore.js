@@ -1,3 +1,24 @@
+const equipmentRatingWords = {
+  en: ['Sample rating', 'Rating', 'No reviews yet'],
+  ta: ['மாதிரி மதிப்பீடு', 'மதிப்பீடு', 'இன்னும் மதிப்புரைகள் இல்லை'],
+  hi: ['नमूना रेटिंग', 'रेटिंग', 'अभी कोई समीक्षा नहीं'],
+  ml: ['മാതൃകാ റേറ്റിങ്', 'റേറ്റിങ്', 'ഇതുവരെ അവലോകനങ്ങളില്ല'],
+  te: ['నమూనా రేటింగ్', 'రేటింగ్', 'ఇంకా సమీక్షలు లేవు'],
+  kn: ['ಮಾದರಿ ರೇಟಿಂಗ್', 'ರೇಟಿಂಗ್', 'ಇನ್ನೂ ವಿಮರ್ಶೆಗಳಿಲ್ಲ']
+};
+window.fxEquipmentRating = function(input) {
+  const words = equipmentRatingWords[window.fxLocale?.lang] || equipmentRatingWords.en;
+  const units = Array.isArray(input) ? input : [input];
+  const labels = [];
+  for (const sample of [false, true]) {
+    const scores = units.filter(e => !!e.catalogue_unit === sample)
+      .map(e => Number(sample ? e.sample_rating : e.rating)).filter(n => n >= 1 && n <= 5);
+    if (!scores.length) continue;
+    const low = Math.min(...scores).toFixed(1), high = Math.max(...scores).toFixed(1);
+    labels.push(words[sample ? 0 : 1] + ' ★ ' + (low === high ? low : low + '–' + high) + '/5');
+  }
+  return labels.join(' · ') || words[2];
+};
 window.fxAvailableOn = function(payload,day) {
   const occupied = rows => new Set((rows||[]).filter(b=>String(b.start_date).slice(0,10)<=day && String(b.end_date).slice(0,10)>=day).map(b=>String(b.equipment_id)));
   const rented=occupied(payload.busy), held=occupied(payload.fleetBusy);
@@ -56,7 +77,7 @@ window.fxBrowse = async function(root, options = {}) {
     const offers=matches(t).sort((a,b)=>{const d=km(a)-km(b);return Number.isFinite(d)?d:0});
     if(!offers.length){if(options.bookUnit && S.role==='Farmer'){window.fxMatchCheckout.explore({name:t.name,price:t.hour,unit:'hour',catalogue_unit:true,location:'Pickup to be confirmed'},filters.date);return}if(options.requestType)options.requestType(t);return}
     if(offers.length===1){openOffer(offers[0]);return}
-    dialog.innerHTML='<h2>'+h(t.name)+'</h2><p>'+'Choose a pickup location'+'</p>'+offers.map(e=>'<button data-offer="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+ru(e.price)+' / '+h(e.unit)+'</button>').join('')+'<button data-close>'+'Close'+'</button>';
+    dialog.innerHTML='<h2>'+h(t.name)+'</h2><p>'+'Choose a pickup location'+'</p>'+offers.map(e=>'<button data-offer="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+h(window.fxEquipmentRating(e))+' · '+ru(e.price)+' / '+h(e.unit)+'</button>').join('')+'<button data-close>'+'Close'+'</button>';
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
     dialog.querySelectorAll('[data-offer]').forEach(b=>b.onclick=()=>{dialog.close();openOffer(offers.find(e=>String(e.id)===b.dataset.offer))});
     dialog.showModal();
@@ -69,7 +90,7 @@ window.fxBrowse = async function(root, options = {}) {
     const nearest=u=>Math.min(...u.map(km)),newest=u=>Math.max(0,...u.map(e=>Date.parse(e.created_at)||0));
     rows.sort((a,b)=>filters.sort==='asc'?a.t.hour-b.t.hour:filters.sort==='desc'?b.t.hour-a.t.hour:filters.sort==='near'?nearest(a.u)-nearest(b.u):filters.sort==='recent'?newest(b.u)-newest(a.u):categories.findIndex(c=>c.name===a.t.category)-categories.findIndex(c=>c.name===b.t.category)||a.t.id.localeCompare(b.t.id));
     q('[data-total]').textContent=rows.length+' '+'equipment types'+' · '+rows.reduce((n,r)=>n+r.u.length,0)+' '+'pickup options';
-    grid.innerHTML=rows.map(({t,u})=>'<article>'+ photo(t,1)+'<div class="fx-body"><small>'+h(cn(t.category))+' · '+h(t.id)+'</small><h2>'+h(t.name)+'</h2><p>'+h([t.specs.brand,t.specs.model].filter(Boolean).join(' ')||'Model not yet verified')+'</p><strong>'+ru(t.hour)+'</strong> / '+'hour · estimate'+'<p>'+'Pickup options'+' · '+u.length+(u.some(e=>e.catalogue_unit)?' · '+'confirmation required':'')+'</p><button data-type="'+h(t.id)+'">'+'View Details'+'</button> '+bookButton(t)+'</div></article>').join('')||'<p>'+'No matches. Try a different filter.'+'</p>';
+    grid.innerHTML=rows.map(({t,u})=>'<article>'+ photo(t,1)+'<div class="fx-body"><small>'+h(cn(t.category))+' · '+h(t.id)+'</small><h2>'+h(t.name)+'</h2><p>'+h(window.fxEquipmentRating(u))+'</p><p>'+h([t.specs.brand,t.specs.model].filter(Boolean).join(' ')||'Model not yet verified')+'</p><strong>'+ru(t.hour)+'</strong> / '+'hour · estimate'+'<p>'+'Pickup options'+' · '+u.length+(u.some(e=>e.catalogue_unit)?' · '+'confirmation required':'')+'</p><button data-type="'+h(t.id)+'">'+'View Details'+'</button> '+bookButton(t)+'</div></article>').join('')||'<p>'+'No matches. Try a different filter.'+'</p>';
   }
   root.oninput=e=>{if(e.target.dataset.filter){filters[e.target.dataset.filter]=e.target.value;draw()}};
   root.onchange=root.oninput;
@@ -77,7 +98,7 @@ window.fxBrowse = async function(root, options = {}) {
   q('[data-gps]').onclick=()=>{const status=q('[data-location]');if(!navigator.geolocation){status.textContent='Choose a service district.';return}navigator.geolocation.getCurrentPosition(pos=>{gps=pos.coords;status.textContent='Location detected';draw()},()=>{status.textContent='Location unavailable. Choose a district.'},{timeout:12000})};
   if(options.query){filters.query=options.query;q('[data-filter=query]').value=options.query}
   grid.onclick=e=>{e.stopPropagation();const button=e.target.closest('[data-book-type]');if(button){book(types.find(t=>t.id===button.dataset.bookType));return}const id=e.target.closest('[data-type]')?.dataset.type;if(!id)return;const t=types.find(v=>v.id===id),u=matches(t);
-    dialog.innerHTML='<button data-close>'+'Close'+'</button><p>'+h(t.id)+' · '+h(cn(t.category))+'</p><h2>'+h(t.name)+'</h2><p>'+h(t.specs.use)+'</p><div class="fx-gallery">'+(photoRows(t).length?photoRows(t).map(p=>'<figure>'+photo(t,p.slot)+'</figure>').join(''):photo(t,1))+'</div>'+(photoRows(t).length?'<details><summary>Photo sources</summary>'+photoRows(t).map(p=>'<p>'+photoCaption(t,p.slot)+'</p>').join('')+'</details>':'')+'<p>'+'Reference brand and model / series'+' · '+h([t.specs.brand,t.specs.model||'Model not yet verified',t.specs.detail].filter(Boolean).join(' · '))+'</p>'+(t.specs.source?'<a target="_blank" rel="noopener" href="'+h(t.specs.source)+'">'+'Specification source'+'</a>':'')+'<p><b>'+ru(t.hour)+'</b> / '+'hour · catalogue estimate'+(t.acre?' · '+ru(t.acre)+' / '+'acre':'')+'</p>'+bookButton(t)+'<h3>'+'Pickup locations'+'</h3>'+ (u.length?u.map(e=>'<button data-unit="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+ru(e.price)+' / '+h(e.unit)+' · '+(t.service?'Request service':'View rental')+'</button>').join(''):!options.units&&t.units?'<a href="/">'+'Sign in for owner quotes'+'</a>':'<p>'+'No verified rental available for this selection.'+'</p>');
+    dialog.innerHTML='<button data-close>'+'Close'+'</button><p>'+h(t.id)+' · '+h(cn(t.category))+'</p><h2>'+h(t.name)+'</h2><p>'+h(t.specs.use)+'</p><div class="fx-gallery">'+(photoRows(t).length?photoRows(t).map(p=>'<figure>'+photo(t,p.slot)+'</figure>').join(''):photo(t,1))+'</div>'+(photoRows(t).length?'<details><summary>Photo sources</summary>'+photoRows(t).map(p=>'<p>'+photoCaption(t,p.slot)+'</p>').join('')+'</details>':'')+'<p>'+'Reference brand and model / series'+' · '+h([t.specs.brand,t.specs.model||'Model not yet verified',t.specs.detail].filter(Boolean).join(' · '))+'</p>'+(t.specs.source?'<a target="_blank" rel="noopener" href="'+h(t.specs.source)+'">'+'Specification source'+'</a>':'')+'<p><b>'+ru(t.hour)+'</b> / '+'hour · catalogue estimate'+(t.acre?' · '+ru(t.acre)+' / '+'acre':'')+'</p>'+bookButton(t)+'<h3>'+'Pickup locations'+'</h3>'+ (u.length?u.map(e=>'<button data-unit="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+h(window.fxEquipmentRating(e))+' · '+ru(e.price)+' / '+h(e.unit)+' · '+(t.service?'Request service':'View rental')+'</button>').join(''):!options.units&&t.units?'<a href="/">'+'Sign in for owner quotes'+'</a>':'<p>'+'No verified rental available for this selection.'+'</p>');
     dialog.querySelector('[data-book-type]').onclick=()=>{dialog.close();book(t)};dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{dialog.close();(()=>{const e=u.find(x=>String(x.id)===b.dataset.unit);if(e.catalogue_unit || (options.bookUnit && S.role==='Farmer'))openOffer(e);else options.openUnit?.(e.id)})()});dialog.showModal();
   };
   draw();
