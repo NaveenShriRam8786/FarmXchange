@@ -49,14 +49,45 @@
  }catch(e){fail(dlg,e)}};
  }catch(e){fail(dlg,e)}
  }
- async function work(){
- const dlg=panel("Farm Connect requests"),body=dlg.querySelector(".fcp-body");
- try{const {list}=await api({action:"work"});if(!dlg.isConnected)return;if(!list.length){body.textContent="No requests yet";return}
+ const labels={
+ en:["CHC / FPO dashboard","Your account must be linked to a verified CHC or FPO by the FarmXchange administrator.","Service village","Start group booking"],
+ ta:["CHC / FPO நிர்வாகப் பலகை","FarmXchange நிர்வாகி உங்கள் கணக்கைச் சரிபார்க்கப்பட்ட CHC அல்லது FPO உடன் இணைக்க வேண்டும்.","சேவை கிராமம்","குழு முன்பதிவைத் தொடங்கு"],
+ hi:["CHC / FPO डैशबोर्ड","FarmXchange प्रशासक को आपका खाता सत्यापित CHC या FPO से जोड़ना होगा।","सेवा गाँव","समूह बुकिंग शुरू करें"],
+ te:["CHC / FPO డ్యాష్‌బోర్డ్","FarmXchange నిర్వాహకులు మీ ఖాతాను ధృవీకరించిన CHC లేదా FPOతో అనుసంధానించాలి.","సేవా గ్రామం","సమూహ బుకింగ్ ప్రారంభించండి"],
+ ml:["CHC / FPO ഡാഷ്ബോർഡ്","FarmXchange അഡ്മിൻ നിങ്ങളുടെ അക്കൗണ്ട് അംഗീകൃത CHC അല്ലെങ്കിൽ FPOയുമായി ബന്ധിപ്പിക്കണം.","സേവന ഗ്രാമം","ഗ്രൂപ്പ് ബുക്കിങ് ആരംഭിക്കുക"],
+ kn:["CHC / FPO ಡ್ಯಾಶ್‌ಬೋರ್ಡ್","FarmXchange ನಿರ್ವಾಹಕರು ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಪರಿಶೀಲಿಸಿದ CHC ಅಥವಾ FPOಗೆ ಲಿಂಕ್ ಮಾಡಬೇಕು.","ಸೇವಾ ಗ್ರಾಮ","ಗುಂಪು ಬುಕಿಂಗ್ ಪ್ರಾರಂಭಿಸಿ"]
+ };
+ const words=()=>labels[window.fxLocale?.lang]||labels.en;
+ async function dashboard(){
+ const dlg=panel(words()[0]),body=dlg.querySelector(".fcp-body");
+ try{
+ const {orgs}=await api({action:"partners"});
+ if(!dlg.isConnected)return;
+ if(!orgs.length){body.textContent=words()[1];return}
+ if(orgs.length===1)return work(orgs[0]);
+ for(const org of orgs){
+ const select=document.createElement("button");
+ select.textContent=org.kind+" · "+org.name;
+ select.onclick=()=>work(org);
+ body.append(select);
+ }
+ }catch(e){fail(dlg,e)}
+ }
+ async function work(org){
+ const dlg=panel(org?org.kind+" · "+org.name:"Farm Connect requests"),body=dlg.querySelector(".fcp-body");
+ try{const {list}=await api({action:"work",org:org?.id});if(!dlg.isConnected)return;if(org?.kind==="FPO" && org.villages.length){
+ const label=document.createElement("label"),select=document.createElement("select"),start=document.createElement("button");
+ label.textContent=words()[2];label.append(select);
+ for(const village of org.villages)select.add(new Option(village,village));
+ start.textContent=words()[3];start.onclick=()=>open(org,select.value);
+ body.before(label,start);
+ }
+ if(!list.length){body.textContent="No requests yet";return}
  body.innerHTML=list.map((b,i)=>'<section class="fcp-record" data-row="'+i+'"><h3>'+esc(b.name)+' · <span translate="no">FX-'+esc(b.id)+'</span></h3><a href="/booth-slip.html?id='+esc(b.id)+'" target="_blank" rel="noopener">Open / print booth slip</a><p>'+esc(b.farmer_name)+' · '+esc(b.location)+'</p><p>'+display(b.begins)+' – '+display(b.ends)+'</p><p>'+esc(b.status)+' · '+rs(b.total_amount)+'</p>'+(b.fc_group&&list.filter(x=>x.fc_group===b.fc_group).length>1?'<p>Group request <span translate="no">'+esc(b.fc_group.slice(0,8))+'</span></p>':'')+(b.fc_proposal?'<p>Proposed slot</p><p>'+display(b.fc_proposal.begins)+' – '+display(b.fc_proposal.ends)+'</p>'+amounts(b.fc_proposal):'')+(b.manage&&b.status==="Pending"?button("Accept request","accept")+button("Decline request","decline")+'<details><summary>Propose changes</summary><form>'+field("Preferred start",input("start","datetime-local",'value="'+local(b.begins)+'"'))+field("Preferred end",input("end","datetime-local",'value="'+local(b.ends)+'"'))+field("Proposed rate",input("rate","number",'min="0.01" step=".01" value="'+esc(b.rate_snapshot)+'"'))+'<button>Send proposal</button></form></details>':'')+(b.mine&&b.status==="Change proposed"?button("Accept changes","confirm")+button("Decline changes","reject"):'')+'</section>').join("");
- async function decide(el,choice,payload={}){const row=el.closest("[data-row]"),b=list[Number(row.dataset.row)];row.querySelectorAll("button").forEach(x=>x.disabled=true);try{await api({action:"decision",booking:b.id,choice,version:b.fc_proposal?.version,...payload});if(typeof loadData==="function")loadData().catch(()=>{});await work()}catch(e){fail(dlg,e);row.querySelectorAll("button").forEach(x=>x.disabled=false)}}
+ async function decide(el,choice,payload={}){const row=el.closest("[data-row]"),b=list[Number(row.dataset.row)];row.querySelectorAll("button").forEach(x=>x.disabled=true);try{await api({action:"decision",booking:b.id,choice,version:b.fc_proposal?.version,...payload});if(typeof loadData==="function")loadData().catch(()=>{});await work(org)}catch(e){fail(dlg,e);row.querySelectorAll("button").forEach(x=>x.disabled=false)}}
  body.onclick=e=>{const el=e.target.closest("[data-fcp]");if(el)decide(el,el.dataset.fcp)};
  body.onsubmit=e=>{e.preventDefault();decide(e.target,"propose",Object.fromEntries(new FormData(e.target)))};
  }catch(e){fail(dlg,e)}
  }
- window.fcPartner={open,work};
+ window.fcPartner={open,work,dashboard,title:()=>words()[0]};
 })();

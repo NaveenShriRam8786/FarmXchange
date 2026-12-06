@@ -38,8 +38,12 @@ export default async function(req,res){
  try{
  const u=await getFxUser(req);if(!u?.id||!u.name||!(u.phone_verified||u.email))stop("Sign in to continue.",401);
  const d=req.body||{}, act=d.action;
+ const membership="SELECT o.id,o.name,o.kind,ARRAY(SELECT c.village FROM fc_coverage c WHERE c.org_id=o.id ORDER BY c.village) AS villages FROM fc_org o JOIN fc_staff s ON s.org_id=o.id WHERE s.user_id=$1 AND o.partner AND o.verified_on IS NOT NULL AND o.kind IN ('CHC','FPO')";
+ if(act==="partners")return res.json({orgs:await rows(membership+" ORDER BY o.name",[u.id])});
  if(act==="work"){
- const list=await rows("SELECT b.id,b.fc_group,b.equipment_id,b.fc_private,b.fc_inventory_id,b.quantity,b.start_date,b.end_date,b.begins,b.ends,b.status,b.total_amount,b.rate_snapshot,b.unit_snapshot,b.location,b.fc_acres,b.fc_proposal,b.farmer_name,e.name,b.farmer_user_id=$1 AS mine,"+authority+" AS manage FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.fc_org_id IS NOT NULL AND (b.farmer_user_id=$1 OR "+authority+" OR EXISTS(SELECT 1 FROM fc_staff s JOIN fc_org o ON o.id=s.org_id WHERE s.org_id=b.fc_org_id AND s.user_id=$1 AND o.partner AND o.verified_on IS NOT NULL)) ORDER BY b.id DESC LIMIT 250",[u.id]);return res.json({list});
+ const org=d.org==null?null:String(d.org);
+ if(org!==null && (!/^\d+$/.test(org)||!(await rows(membership+" AND o.id=$2",[u.id,org])).length))stop("Organisation permission required.",403);
+ const list=await rows("SELECT b.id,b.fc_group,b.equipment_id,b.fc_private,b.fc_inventory_id,b.quantity,b.start_date,b.end_date,b.begins,b.ends,b.status,b.total_amount,b.rate_snapshot,b.unit_snapshot,b.location,b.fc_acres,b.fc_proposal,b.farmer_name,e.name,b.farmer_user_id=$1 AS mine,"+authority+" AS manage FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE ($2::bigint IS NULL OR b.fc_org_id=$2 OR b.fc_inventory_id=$2) AND b.fc_org_id IS NOT NULL AND (b.farmer_user_id=$1 OR "+authority+" OR EXISTS(SELECT 1 FROM fc_staff s JOIN fc_org o ON o.id=s.org_id WHERE s.org_id=b.fc_org_id AND s.user_id=$1 AND o.partner AND o.verified_on IS NOT NULL)) ORDER BY b.id DESC LIMIT 250",[u.id,org]);return res.json({list});
  }
  if(act==="decision"){
  const b=(await rows("SELECT b.*,e.unit,"+authority+" AS manage FROM bookings b JOIN equipment e ON e.id=b.equipment_id WHERE b.id=$2 AND b.fc_org_id IS NOT NULL AND (b.farmer_user_id=$1 OR "+authority+")",[u.id,String(d.booking)]))[0];
