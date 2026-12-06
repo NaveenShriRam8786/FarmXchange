@@ -20,7 +20,7 @@
  }if(cursor<until)gaps.push([cursor,until]);
  return gaps.length?gaps.map(([l,r])=>local(l).slice(11)+" – "+local(r).slice(11)).join(" · "):"No available slots";
  }
- async function open(org,village){
+ async function open(org,village,dashboardOrg){
  const dlg=panel(org.name||"Partner booking"),body=dlg.querySelector(".fcp-body");
  try{const common={org:org.id,village},data=await api({...common,action:"options"});
  if(!dlg.isConnected)return;
@@ -36,7 +36,7 @@
  if(btn.dataset.fcp==="add"){if(form.querySelectorAll("fieldset").length>=30)return;form.querySelector(".fcp-members").insertAdjacentHTML("beforeend",member(true,true,village));reset()}
  if(btn.dataset.fcp==="remove"&&form.querySelectorAll("fieldset").length>1){btn.closest("fieldset").remove();reset()}
  if(btn.dataset.fcp==="submit"&&reviewed){if(!form.reportValidity())return;btn.disabled=true;try{const d=await api({...reviewed,action:"submit",consent:form.elements.consent.checked});
- body.innerHTML='<h3>Booking ID</h3><p translate="no">'+d.ids.map(id=>"FX-"+esc(id)).join(", ")+'</p>'+button("Farm Connect requests","work");body.querySelector("button").onclick=work;
+ body.innerHTML='<h3>Booking ID</h3><p translate="no">'+d.ids.map(id=>"FX-"+esc(id)).join(", ")+'</p>'+button("Farm Connect requests","work");body.querySelector("button").onclick=()=>work(dashboardOrg);
  if(typeof loadData==="function")loadData().catch(()=>{});
  }catch(e){fail(dlg,e);btn.disabled=false}}
  });
@@ -44,7 +44,7 @@
  const version=++epoch;const m=selected(),members=Array.from(form.querySelectorAll("fieldset"),row=>Object.fromEntries(Array.from(row.querySelectorAll("input"),i=>[i.name,i.value])));
  const request={...common,key,machine:m.id,inventory:m.inventory||"private",members};
  dlg.querySelector(".fcp-error").textContent="";try{const d=await api({...request,action:"quote"});if(version!==epoch)return;
- if(d.ids){work();return}reviewed={...request,amounts:d.amounts};
+ if(d.ids){await work(dashboardOrg);return}reviewed={...request,amounts:d.amounts};
  review.innerHTML=d.amounts.map((q,i)=>'<section><h3>'+esc(m.name)+' · '+(i+1)+'</h3>'+amounts(q)+'</section>').join("")+field("Agreed to booking",'<input name="consent" required type="checkbox">')+button(group?"Submit group request":"Request slot","submit");
  }catch(e){fail(dlg,e)}};
  }catch(e){fail(dlg,e)}
@@ -79,7 +79,7 @@
  const label=document.createElement("label"),select=document.createElement("select"),start=document.createElement("button");
  label.textContent=words()[2];label.append(select);
  for(const village of org.villages)select.add(new Option(village,village));
- start.textContent=words()[3];start.onclick=()=>open(org,select.value);
+ start.textContent=words()[3];start.onclick=()=>open(org,select.value,org);
  body.before(label,start);
  }
  if(!list.length){body.textContent="No requests yet";return}
