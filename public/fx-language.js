@@ -34,9 +34,8 @@
     for(const child of node.childNodes)visit(child);
   }
   function formatDate(date,withTime){
-    const options={day:'numeric',month:'short',timeZone:'Asia/Kolkata'};
-    if(withTime)Object.assign(options,{year:'numeric',hour:'numeric',minute:'2-digit'});
-    return new Intl.DateTimeFormat(current+'-IN',options).format(date);
+    const s=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Kolkata'}).format(date);
+    return withTime?s+' '+date.toLocaleTimeString(current+'-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}):s;
   }
   function dateTag(value,withTime=false){
     const date=new Date(value);

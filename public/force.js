@@ -15,7 +15,7 @@ async function show(){
  const {jobs}=await api('list');if(!host.isConnected)return;
  const done=jobs.filter(x=>x.checked_at&&x.status==='Completed'),paid=done.filter(x=>x.received_at);
  const sum=(list,key)=>list.reduce((a,x)=>a+(key?+x[key]:+x.commission + +x.wage),0);
- const stats=[['Orders accepted',jobs.filter(x=>x.decision==='Accepted').length],['Completed',done.length],['Commission',M(sum(done,'commission'))],['Total earned',M(sum(done))],['Received',M(sum(paid))],['Due',M(sum(done)-sum(paid))]];
+ const stats=[['QR check-ins',jobs.filter(x=>x.checked_at).length],['Waiting for scan',jobs.filter(x=>x.decision==='Accepted'&&!x.checked_at&&['Confirmed','Equipment Dispatched'].includes(x.status)).length],['Orders accepted',jobs.filter(x=>x.decision==='Accepted').length],['Completed',done.length],['Commission',M(sum(done,'commission'))],['Total earned',M(sum(done))],['Received',M(sum(paid))],['Due',M(sum(done)-sum(paid))]];
  host.innerHTML='<div class="forceStats">'+stats.map(([label,val])=>'<div>'+label+'<strong>'+val+'</strong></div>').join('')+'</div><p>Income includes completed orders checked in by field staff. Commission applies to equipment rent only. Receipts are confirmed manually.</p><div class="action-row"><select aria-label="Order filter"><option>All orders</option><option>Pending</option><option>Accepted</option><option>Declined</option><option>Completed</option><option>Due</option></select>'+button('refresh',0,'Refresh')+'</div><div id="forceOrders"></div>';
  const filter=host.querySelector('select'),list=host.querySelector('#forceOrders');
  filter.onchange=()=>{list.innerHTML=jobs.filter(x=>!filter.selectedIndex||[x.status,x.decision].includes(filter.value)||filter.value==='Due'&&done.includes(x)&&!x.received_at).map(x=>{
@@ -27,7 +27,7 @@ async function show(){
 }
 function dashboard(){
  queueMicrotask(show);
- return head('FarmXchange','Farm Field Force',S.role==='Owner'?'Team orders and earnings':'Your assignments and earnings')+profileButton()+'<section id="forceList">Loading orders…</section>'
+ return head('FarmXchange','Farm Field Force',S.role==='Owner'?'Team orders and earnings':'Your assignments and earnings')+(S.role==='Field'?sf.btn('scan',sf.icon('operations')+' Scan Smart Field QR'):'')+profileButton()+'<section id="forceList">Loading orders…</section>'
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-force]');if(!b)return;

@@ -1,0 +1,1 @@
+ALTER TABLE fx_plots ADD COLUMN IF NOT EXISTS details jsonb;

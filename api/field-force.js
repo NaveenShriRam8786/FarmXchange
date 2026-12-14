@@ -3,7 +3,7 @@ import {getFxUser} from 'lib/fx-auth.js';
 export const methods=['POST'];
 export const access='public';
 export default async function(req,res){
- const u=await getFxUser(req),{action,id,contact,duty,wage,pct,token}=req.body||{};
+ const u=await getFxUser(req),{action,id:order,contact,duty,wage,pct,token}=req.body||{};
  const fail=(error,status=400)=>res.status(status).json({error});
  if(!u?.name||!(u.email||u.phone_verified)||!['Owner','Field'].includes(u.role))return fail('Sign in with your field or owner account.',403);
  const owner=u.role==='Owner',q=async(sql,...a)=>(await db.query(sql,a)).rows;
@@ -21,6 +21,12 @@ export default async function(req,res){
  round(coalesce((b.final_bill->>'rent')::numeric,b.quantity*b.rate_snapshot)::numeric*f.pct/100,2) AS commission
  FROM fx_force f JOIN bookings b ON b.id=f.booking JOIN equipment e ON b.equipment_id=e.id JOIN fx_app_users w ON w.id=f.worker WHERE `+(owner?'b.owner_user_id':'f.worker')+'=$1 ORDER BY b.start_date DESC,b.id DESC',u.id);
  return res.json({jobs});
+ }
+ let id=order;
+ if(action==='scan'&&!owner&&!id&&typeof token==='string'){
+ const [match]=await q("SELECT j.booking FROM fx_field_jobs j JOIN fx_force f ON j.booking=f.booking WHERE j.ticket::text=$1 AND f.worker=$2 AND f.decision='Accepted' AND f.checked_at IS NULL",token,u.id);
+ if(!match)return fail('Accept the assigned order first or check the invoice QR.',409);
+ id=match.booking
  }
  if(!Number.isSafeInteger(+id)||+id<1)return fail('Invalid order.');
  let rows=[];
@@ -48,5 +54,5 @@ export default async function(req,res){
  UPDATE bookings SET status=CASE WHEN work_terms IS NULL THEN 'In Progress' ELSE status END WHERE id IN (SELECT booking FROM marked) RETURNING id`,id,u.id,token);
  if(action==='received')rows=await q("UPDATE fx_force f SET received_at=now() FROM bookings b WHERE b.id=f.booking AND b.id=$1 AND f.worker=$2 AND b.status='Completed' AND f.checked_at IS NOT NULL AND f.received_at IS NULL RETURNING booking",id,u.id);
  }
- return rows.length?res.json({ok:true}):fail('Order unavailable or already updated. Check the invoice and refresh.',409);
+ return rows.length?res.json({ok:true,id}):fail('Order unavailable or already updated. Check the invoice and refresh.',409);
 }
