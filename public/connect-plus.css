@@ -1,0 +1,37 @@
+#notification-dot[hidden],.fxplus [hidden],#fx-method select[hidden]{display:none!important}
+#fx-sky,#notifications-btn{display:grid;place-items:center;color:#215b3f;padding:0;flex:none}
+#fx-sky:hover,#notifications-btn:hover{background:#eef7ee}
+.fxplus{color:#203f30;line-height:1.5;min-width:0;overflow-wrap:anywhere;text-align:left;font-size:14px}
+.fxplus input,.fxplus textarea,.fxplus select{width:100%;min-width:0;padding:10px;border:1px solid #ccdacd;border-radius:10px;font:inherit;background:white;color:inherit}
+.fxplus article,.fxplus .notice{display:grid;gap:6px;width:100%;text-align:left;border:1px solid #dce6da;background:#fff;border-radius:15px;margin:12px 0;padding:16px;box-shadow:0 3px 9px #1b431007}
+.fxplus h3,.fxplus h2,.fxplus p{margin:4px 0}
+.fxplus a{color:#17613a;font-weight:650}
+.fxplus small,.fxplus p{color:#53675c}
+.fxplus .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.fxplus button,.fxplus .chips a,.fxplus .chips span{background:#eef4ea;color:#205937;font:inherit;border-radius:12px;border:1px solid transparent;padding:8px 11px;cursor:pointer;text-decoration:none;margin:0}
+.fxplus .chips span{font-size:12px;padding:4px 8px;cursor:default}
+.fxplus button[aria-pressed=true],.fxplus button.btn-primary,.fxplus.worker button[type=submit]{background:#1b693e;color:#fff}
+.fxplus button:disabled{opacity:.55;cursor:default}
+.fxplus button:hover{border-color:#397b47}
+.fxplus .notice[data-unread=true]{background:#f3f9ef;border-left:4px solid #30874c}
+.fxplus .ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:7px;margin:10px 0}
+.fxplus .ways button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:13px;min-height:88px;padding:6px}
+.fxplus form>button{margin-top:9px}
+.fx-employees .crew{grid-template-columns:repeat(auto-fit,minmax(min(100%,252px),1fr))!important;align-items:start}
+.fx-employees .crew article{min-width:0;height:auto}
+.fx-employees .worker{margin:8px 0}
+.fx-employees .worker button{width:auto;padding:6px 9px;font-size:13px}
+.fx-employees .worker .stars{display:flex}
+.fx-employees .worker .stars button{font-size:23px;padding:4px;background:transparent}
+.fx-employees .worker form{display:grid;grid-template-columns:1fr;gap:6px;padding:4px}
+@media(max-width:760px){.app-shell .topbar{height:auto;flex-wrap:wrap;gap:4px;padding-block:7px}.topbar .top-actions{gap:4px;margin-left:auto}.topbar #fx-sky,.topbar #notifications-btn{width:34px;height:36px}.topbar .mobile-brand img{max-width:clamp(65px,23vw,120px)}}
+@media(max-width:480px){
+.app-shell .topbar{gap:3px}
+.topbar .mobile-brand,.topbar .profile-chip{padding:0;gap:0}
+.topbar .app-language{margin:0}
+.topbar .app-language select{width:clamp(55px,18vw,84px);padding:5px 2px}
+.topbar .mobile-brand img{max-width:clamp(63px,calc(100vw - 273px),112px)}
+.topbar .top-actions{gap:3px;margin-left:0}
+.topbar .fc-head{width:38px}
+}
+@media(min-width:761px){.app-shell .topbar{flex-wrap:wrap;height:auto;min-height:76px;gap:6px}}

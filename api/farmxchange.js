@@ -42,6 +42,15 @@ export default async function(req,res) {
 
     const body=req.body||{},action=String(body.action||"");
     if(action.startsWith("work_"))return await operations(user,body,res);
+    if(action==="cash"||action==="collect"){
+      const bid=Number(body.booking_id);
+      if(!Number.isSafeInteger(bid)||bid<1||user.role!==(action==='cash'?'Farmer':'Owner'))return fail(res,"Invalid payment request.",403);
+      const owned=await db.query("SELECT id FROM bookings WHERE id=$1 AND "+(action==='cash'?'farmer_user_id':'owner_user_id')+"=$2 AND fc_org_id IS NULL",[bid,user.id]);
+      if(!owned.rows.length)return fail(res,"Use the payment channel for your own equipment booking.",403);
+      const q=await db.query("SELECT fx_rental_payment($1,$2,$3) AS result",[bid,user.id,action]);
+      if(q.rows[0]?.result!=='ok')return fail(res,q.rows[0]?.result||'Checkout unavailable.',409);
+      return res.json({saved:true});
+    }
     if(action==="thread"){
       const id=Number(body.booking_id);
       if(!Number.isSafeInteger(id)||id<1)return fail(res,"Invalid booking.");
@@ -101,7 +110,7 @@ export default async function(req,res) {
       if(eq.rows[0].owner_user_id===user.id) return fail(res,"You cannot book your own equipment.");
       const begins=new Date(body.start_date+"T"+(body.start_time||"00:00")+":00+05:30"),ends=new Date(body.end_date+"T"+(body.end_time||"23:59")+":00+05:30");if(!Number.isFinite(+begins)||!Number.isFinite(+ends)||begins<=new Date()||ends<=begins)return fail(res,"Choose a future start and a later end time.");if(typeof body.request_key!=="string"||body.request_key.length>80)return fail(res,"Invalid booking request");const previous=await db.query("SELECT * FROM bookings WHERE farmer_user_id=$1 AND request_key=$2",[user.id,body.request_key]);if(previous.rows.length)return res.json({booking:previous.rows[0]});const overlaps=await db.query("SELECT id FROM bookings WHERE equipment_id=$1 AND status IN ('Accepted','Confirmed','Equipment Dispatched','In Progress') AND begins < $3 AND ends > $2",[id,begins.toISOString(),ends.toISOString()]);
       if(overlaps.rows.length) return fail(res,"This equipment already has a booking in that date range.",409);
-      if(!eq.rows[0].work_terms&&!eq.rows[0].approval_required&&(!(await config.get("RAZORPAY_KEY_ID"))||!(await config.get("RAZORPAY_KEY_SECRET"))))return fail(res,"Online checkout is awaiting merchant setup. No booking hold or charge was created.",503);
+
       const e=eq.rows[0];const chargedQuantity=/^(hour|hr|hourly)$/i.test(e.unit)?Math.ceil((ends-begins)/3600000):quantity;const base=money(Number(e.price)*chargedQuantity),delivery=body.delivery===false?0:money(e.delivery_charges),fee=money(base*.05),estimate=e.work_terms?amounts(e.work_terms,Number(e.price),chargedQuantity):null,total=money((estimate?estimate.subtotal:base+fee)+delivery+Number(e.deposit));
       if(e.work_terms && (body.expected_total!==total || body.expected_supplier!==e.work_terms.supplier))return fail(res,"Rental terms changed. Refresh and review the current quote.",409);
       let km=null;
@@ -112,6 +121,7 @@ export default async function(req,res) {
       const q=await db.query("INSERT INTO bookings(equipment_id,farmer_name,start_date,end_date,quantity,location,operation,base_amount,delivery_charges,security_deposit,platform_fee,total_amount,status,payment_status,farmer_user_id,owner_user_id,begins,ends,request_key,rate_snapshot,unit_snapshot,work_terms,work_distance_km,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$20,'Not paid',$13,$14,$15,$16,$17,$18,$19,$21::jsonb,$22,CASE WHEN $20='Accepted' THEN now()+interval '30 minutes' END) RETURNING *",
         [id,user.name,body.start_date,body.end_date,chargedQuantity,String(body.location||user.city).slice(0,120),String(body.operation||"Farm operation").slice(0,120),base,delivery,Number(e.deposit),fee,total,user.id,e.owner_user_id,begins.toISOString(),ends.toISOString(),body.request_key,e.price,e.unit,e.approval_required||e.work_terms?"Pending":"Accepted",e.work_terms?JSON.stringify(e.work_terms):null,km]);
       await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Owner','New booking request',$2)",[e.owner_user_id,"New request for "+e.name+" from "+user.name+"."]);
+      await db.query("INSERT INTO notifications(user_id,role,title,body) VALUES($1,'Farmer','Booking request received',$2)",[user.id,"#FX-"+q.rows[0].id+" · "+e.name+" · "+q.rows[0].status]);
       return res.status(201).json({booking:q.rows[0],breakdown:{base,delivery,deposit:Number(e.deposit),fee,total}});
     }
 
