@@ -7,11 +7,11 @@ function qr(ticket,preview=false){
  if(!ticket)return '';
  const q=new fxQr(4,0);q.addData((preview?'FXP:':'FXS:')+ticket);q.make();let d='',n=q.getModuleCount();
  for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))d+=`M${j+4} ${i+4}h1v1h-1Z`;
- return `<div style="text-align:center;break-inside:avoid"><svg role="img" aria-label="Smart Field QR" style="display:block;width:196px;height:196px;margin:auto" viewBox="0 0 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="${d}"/></svg><b>Smart Field · ${preview?'Sample only':'One-time start'}</b><p>Show only to the operator. Scan from Owner → Requests.</p></div>`
+ return `<div style="text-align:center;break-inside:avoid"><svg role="img" aria-label="Smart Field QR" style="display:block;width:196px;height:196px;margin:auto" viewBox="0 0 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="${d}"/></svg><b>Smart Field · ${preview?'Sample only':'One-time start'}</b><p>Show only to the operator. Scan from Owner → Requests or Farm Field Force → Accepted orders.</p></div>`
 }
 function actions(b){const ready=['Confirmed','Equipment Dispatched'].includes(b.status);
 return ready&&!b.sf_scanned?(S.role==='Farmer'?btn('invoice','Invoice & QR',b.id):btn('scan','Scan invoice QR',b.id)):b.sf_scanned?btn('report','Smart Field',b.id):''}
-function profile(){return `<section class="panel sfProfile">${S.role==='Farmer'?`<h2>${t('My land','என் நிலம்')}</h2><div id="sfMini"></div>${btn('edit',t('Map my boundary','நில எல்லையை வரையவும்'))}`:''}<h3>${t('Support','உதவி')}</h3><div class="sfContact"><a href="tel:+916380021700">${icon('phone')} Helpline <b>6380021700</b></a><a href="tel:+918807821700">${icon('phone')} Customer care <b>8807821700</b></a></div></section>`}
+function profile(){return `<section class="panel sfProfile">${S.role==='Farmer'?`<h2>${t('My land','என் நிலம்')}</h2><div id="sfMini"></div>${btn('edit',t('Pin location / Map boundary','இடம் மற்றும் நில எல்லை'))}`:''}<h3>${t('Support','உதவி')}</h3><div class="sfContact"><a href="tel:+916380021700">${icon('phone')} Helpline <b>6380021700</b></a><a href="tel:+918807821700">${icon('phone')} Customer care <b>8807821700</b></a></div></section>`}
 function untilGone(node,cleanup){const o=new MutationObserver(()=>{if(!node.isConnected){o.disconnect();cleanup()}});o.observe(document.body,{childList:true,subtree:true})}
 async function scan(id){
 modal('Smart Field · Scan QR',`<video playsinline muted style="width:100%;max-height:44vh;border-radius:16px;background:#173628"></video><p id="sfMsg">Allow camera access or choose the invoice QR image.</p><input id="sfFile" type="file" accept="image/*">`);
@@ -24,7 +24,7 @@ async function read(img,w,h){
  if(!value){if(img!==v)msg.textContent='No QR found. Try a close-up.';return}
  if(last===value)return;last=value;busy=true;
  try{if(!/^FX[SP]:[0-9a-f-]{36}$/.test(value)||id&&value.startsWith('FXP'))throw Error('Use the matching FarmXchange invoice.');
- if(S.role==='Field'){await forceDesk.api('scan',{id,token:value.slice(4)});stop();$('#modal-root').replaceChildren();await forceDesk.show();toast('QR verified · Check-in saved');return}
+ if(S.role==='Field'){await forceDesk.api('scan',{id,token:value.slice(4)});stop();$('#modal-root').replaceChildren();forceDesk.show();toast('QR verified · Check-in saved');return await report(id)}
  const preview=value.startsWith('FXP'),r=await api(preview?'preview':'scan',{id,token:value.slice(4)});stop();
  if(preview)return field(r,true);
  await loadData();await report(r.id)
@@ -54,18 +54,37 @@ function map(el,p,edit=false){
  if(p.length)m.fitBounds(poly.getBounds(),{padding:[22,22],maxZoom:20});
  compass(m,el);untilGone(el,()=>m.remove());return {m,poly}
 }
+function pinMark(m,p){
+ return L.circleMarker(p,{radius:8,weight:3,color:'white',fillColor:'#1263e3',fillOpacity:1,interactive:false}).addTo(m)
+}
+function coordinates(p){return p.map(x=>x.toFixed(6)).join(', ')}
 async function mini(){
-const el=$('#sfMini');if(!el)return;
-try{const {outline}=await api('plot');if(!el.isConnected)return;
-el.innerHTML=`<div class="sfMap"></div><h3>${outline?geometry(outline).acres.toFixed(2)+' acres · Mapped boundary':'5.00 acres · Sample layout'}</h3>`;map(el.firstChild,outline||sample)
-}catch(e){el.textContent=e.message}}
+ const el=$('#sfMini');if(!el)return;
+ try{const {outline,pin}=await api('plot');if(!el.isConnected)return;
+ if(!outline&&!pin){el.textContent='No land saved. Use GPS or place a pin on the map.';return}
+ el.innerHTML='<div class="sfMap"></div><h3>'+(outline?geometry(outline).acres.toFixed(2)+' acres · Mapped boundary':'Pin saved · Add a boundary for coverage')+'</h3>'+(pin?'<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+pin.join(',')+'">Open in Maps · '+coordinates(pin)+'</a>':'');
+ const {m}=map(el.firstChild,outline||[]);if(pin){pinMark(m,pin);if(outline)m.fitBounds([...outline,pin],{padding:[20,20],maxZoom:20});else m.setView(pin,19)}
+ }catch(e){el.textContent=e.message}
+}
 async function edit(){
-const {outline}=await api('plot'),p=outline||[];modal('My land',`<p>Locate your field, then tap the corners in order. Save before the operator scans your invoice.</p><div class="sfMap" id="sfEdit"></div><h3 id="sfSize"></h3><div class="action-row">${['Locate me','Undo','Clear','Save boundary'].map(x=>`<button class="btn sfBtn">${x}</button>`).join('')}</div>`);
-const {m,poly}=map($('#sfEdit'),p,true),[loc,undo,clear,save]=$('#sfSize').nextElementSibling.children;
-const marks=L.layerGroup().addTo(m);
-function draw(){marks.clearLayers();p.forEach(x=>L.circleMarker(x,{radius:4,color:'white',fillOpacity:1,interactive:false}).addTo(marks));poly.setLatLngs(p);const a=p.length>2?geometry(p).acres:0;$('#sfSize').textContent=p.length+' corners · '+a.toFixed(2)+' acres';save.disabled=a<.001}
-m.on('click',e=>{if(p.length<100)p.push([e.latlng.lat,e.latlng.wrap().lng]);draw()});loc.onclick=()=>m.locate({setView:true,maxZoom:18});m.on('locationerror',()=>toast('Location unavailable. Pan to your field.'));undo.onclick=()=>{p.pop();draw()};clear.onclick=()=>{p.length=0;draw()};draw();
-save.onclick=async()=>{try{await api('plot',{points:p});$('#modal-root').replaceChildren();mini();toast('Boundary saved')}catch(e){toast(e.message)}}}
+ const saved=await api('plot'),p=saved.outline||[];let pin=saved.pin,mark,ring;
+ modal('My land','<p>Use GPS while on your land or select Place pin and tap the map. Switch to Draw boundary and tap the corners in order.</p><div class="action-row"><button class="btn sfBtn" id="sfLocate">Locate me</button><select id="sfMode" aria-label="Map action"><option>Place pin</option><option>Draw boundary</option></select></div><div class="sfMap" id="sfEdit"></div><div id="sfPin" role="status"></div><h3 id="sfSize"></h3><div class="action-row"><button class="btn sfBtn">Undo</button><button class="btn sfBtn">Redraw</button><button class="btn sfBtn">Save</button></div>');
+ const el=$('#sfEdit'),{m,poly}=map(el,p,true),[undo,clear,save]=$('#sfSize').nextElementSibling.children,mode=$('#sfMode'),loc=$('#sfLocate'),info=$('#sfPin'),marks=L.layerGroup().addTo(m);
+ if(!pin&&!p.length)m.setView([22,79],4);
+ function place(pos,accuracy){
+ pin=pos;mark?.remove();ring?.remove();mark=pinMark(m,pin);mode.selectedIndex=1;
+ if(accuracy)ring=L.circle(pin,{radius:accuracy,color:'#6ebaff',interactive:false,weight:1}).addTo(m);
+ info.textContent='Pin · '+coordinates(pin)+(accuracy?' · GPS ±'+Math.ceil(accuracy)+' m':'');draw()
+ }
+ function draw(){marks.clearLayers();p.forEach(x=>L.circleMarker(x,{radius:4,color:'white',fillOpacity:1,interactive:false}).addTo(marks));poly.setLatLngs(p);const a=p.length>2?geometry(p).acres:0;$('#sfSize').textContent=p.length+' corners · '+a.toFixed(2)+' acres';save.disabled=p.length?a<.001:!pin;save.textContent=p.length?'Save boundary':'Save pin only'}
+ if(pin){place(pin);m.setView(pin,18)}else if(p.length)mode.selectedIndex=1;
+ m.on('click',e=>{const v=[e.latlng.lat,e.latlng.wrap().lng];if(!mode.selectedIndex)return place(v);if(p.length<100)p.push(v);draw()});
+ loc.onclick=()=>{loc.disabled=true;info.textContent='Getting GPS position…';m.locate({enableHighAccuracy:true,timeout:15000,maximumAge:0})};
+ m.on('locationfound',e=>{if(!el.isConnected)return;loc.disabled=false;m.setView(e.latlng,19);place([e.latlng.lat,e.latlng.lng],e.accuracy)});
+ m.on('locationerror',()=>{loc.disabled=false;info.textContent='GPS unavailable. Place the pin manually.'});
+ undo.onclick=()=>{p.pop();draw()};clear.onclick=()=>{p.length=0;mode.selectedIndex=1;draw()};draw();
+ save.onclick=async()=>{save.disabled=true;try{await api('plot',{points:p.length?p:undefined,pin:pin||undefined});if(el.isConnected){$('#modal-root').replaceChildren();mini();toast(p.length?'Boundary saved':'Pin saved')}}catch(e){toast(e.message);draw()}}
+}
 function coverage(p,samples,width,percent){
  const {xy,pts,w,h,acres}=geometry(p),c=document.createElement('canvas'),s=800/Math.max(w,h);c.width=Math.ceil(w*s);c.height=Math.ceil(h*s);
  const g=c.getContext('2d');g.scale(s,s);g.beginPath();pts.forEach(([x,y])=>g.lineTo(x,y));g.closePath();g.clip();g.fillStyle='#fff';g.fillRect(0,0,w,h);
@@ -76,33 +95,50 @@ function coverage(p,samples,width,percent){
  g.putImageData(pixels,0,0);if(percent!=null){g.strokeStyle='#e1ffc2';g.lineWidth=1/s;for(let j=0;j<w*percent/100;j+=w/32){g.beginPath();g.moveTo(j,0);g.lineTo(j,h);g.stroke()}}
  return {url:c.toDataURL(),fraction:percent!=null&&p===sample?percent/100:done/(total||1),acres}
 }
+async function lookup(){
+ modal('Smart Field','<form class="forceForm" id="sfLookup"><label>Booking ID<input required name="booking" placeholder="FX-123" maxlength="32"></label><output role="alert"></output><button class="btn sfBtn">View progress</button></form>'+S.d.bookings.filter(x=>x.sf_scanned).map(x=>btn('report','#FX-'+Number(x.id)+' · '+E(x.equipment_name)+' · '+D(x.start_date),x.id)).join(''));
+ const f=$('#sfLookup');f.onsubmit=async e=>{e.preventDefault();e.stopPropagation();const id=f.elements.booking.value.trim().toUpperCase().replace(/^#\s*/,'').replace(/^FX-(?=\d+$)/,'').replace(/^FX-IN-/,'FX-BK-');
+ try{if(/^FX-BK-[A-F0-9]{12}$/.test(id))return field(await api('preview',{id}),true);
+ if(!/^\d{1,17}$/.test(id))throw Error('Enter the FX booking ID shown on the rental invoice.');await report(id)}catch(err){f.querySelector('output').textContent=err.message}}
+}
 async function report(id){field(await api('report',{id}))}
 function field(row,preview=false){
 const owner=S.role==='Owner',p=row.outline||(preview?sample:null),id=row.id;
-modal('Smart Field',`<div class="sfHead">Machinery Intelligence · ${E(row.booking_ref||'#FX-'+id)}</div>${preview?'<p>Sample coverage · No machine connected</p>':''}<div id="sfLive" class="sfMap"></div><div id="sfStats"></div><div id="sfControls"></div><p id="sfNote"></p>`);
+modal('Smart Field',`<div class="sfHead">Machinery Intelligence · ${E(row.booking_ref||'#FX-'+id)}</div>${preview?'<p>Sample coverage · No machine connected</p>':''}${preview?'':'<label>Progress through (IST) <select id="sfDate"><option value="">Latest</option></select></label>'}<div id="sfLive" class="sfMap"></div><div id="sfStats"></div><div id="sfControls"></div><p id="sfNote"></p>`);
 const el=$('#sfLive'),controls=$('#sfControls'),note=$('#sfNote'),stats=$('#sfStats');
-if(!p){el.hidden=true;stats.textContent='No boundary yet. The farmer can save a plot in Profile and attach it here. Reopen Smart Field after attaching.';if(!owner&&row.status!=='Completed')controls.innerHTML=btn('attach','Attach my saved land',id)}
+if(!p){el.hidden=true;stats.textContent='No boundary yet. The farmer can save a plot in Profile and attach it here. Reopen Smart Field after attaching.';if(S.role==='Farmer'&&row.status!=='Completed')controls.innerHTML=btn('attach','Attach my saved land',id)}
+if(!p&&!preview)$('#sfDate').parentElement.hidden=true; 
 const base=p&&map(el,p);let overlay,marker,timer,watch,series=0;
+const dates=$('#sfDate'),day=ms=>new Date(+ms+19800000).toISOString().slice(0,10);let latest=row;
+if(dates)dates.onchange=()=>paint(latest);
 function paint(r,percent){
  if(!p||!el.isConnected)return;
+ if(!preview){
+ latest=r;const days=[...new Set(r.samples.map(x=>day(x[2])))].sort().reverse();
+ if(dates.dataset.days!==days.join()){const value=dates.value;dates.length=1;days.forEach(d=>dates.add(new Option(d,d)));dates.value=value;dates.dataset.days=days.join()}
+ dates.parentElement.hidden=!days.length;
+ if(dates.value)r={...r,samples:r.samples.filter(x=>day(x[2])<=dates.value)}
+ }
  const {url,fraction,acres}=coverage(p,r.samples||[],+r.width_m||2,percent),n=preview&&!row.outline?5:acres,done=+(n*fraction).toFixed(2);
  if(overlay)overlay.remove();overlay=L.imageOverlay(url,base.poly.getBounds(),{opacity:.65}).addTo(base.m);
  const last=r.samples?.at(-1);if(last){if(marker)marker.remove();marker=L.circleMarker(last.slice(0,2),{radius:6,color:'white',fillColor:'#0082ff',fillOpacity:1}).addTo(base.m)}
- stats.innerHTML=`<h3>${(100*fraction).toFixed(1)}% ${t('covered','நிறைவு')}</h3><progress max="1" value="${fraction}"></progress><div>${[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((s,i)=>`<span>${s}<b>${[n,done,Math.max(0,+n.toFixed(2)-done)][i].toFixed(2)} ac</b></span>`).join('')}</div><small>${preview?'Move slider to see field passes':`${E(r.status)} · ${r.samples.length} GPS samples · Estimated area`}</small>`
+ stats.innerHTML=`<h3>${(100*fraction).toFixed(1)}% ${t('covered','நிறைவு')}</h3><progress max="1" value="${fraction}"></progress><div>${[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((s,i)=>`<span>${s}<b>${[n,done,Math.max(0,+n.toFixed(2)-done)][i].toFixed(2)} ac</b></span>`).join('')}</div><small>${preview?'Move slider to see field passes':`${E(r.status)} · ${r.samples.length?`${r.samples.length} GPS samples · Estimated area · Green = covered · Amber = remaining`:'No GPS data yet · Actual progress unknown'}`}</small>`
 }
 if(preview){controls.innerHTML='<input aria-label="Sample progress" style="width:100%" type="range" min="0" max="100" value="60">';controls.firstChild.oninput=e=>paint(row,+e.target.value);paint(row,60);return}
 paint(row);
 if(owner&&row.metered&&row.meter_start==null){controls.innerHTML=`<button class="btn sfBtn" data-work="start" data-record="${Number(id)}">Record start meter</button>`;return}
 if(!p||row.status==='Completed'||row.meter_end!=null)return;
+if(row.status!=='In Progress'){note.textContent='Waiting for the owner to start work. Reopen Smart Field after the meter starts.';controls.innerHTML=btn('report','Refresh',id);return}
 const stop=()=>{clearInterval(timer);if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;series++};untilGone(el,stop);
 let pending=false;
 async function poll(){if(pending||!el.isConnected)return;pending=true;try{const r=await api('report',{id});if(!el.isConnected)return;paint(r);if(r.status!=='In Progress'||r.meter_end!=null){stop();controls.replaceChildren();note.textContent='Tracking ended.'}}catch(e){note.textContent=e.message}finally{pending=false}}
 timer=setInterval(poll,8000);
-if(!owner)return;
+if(S.role!=='Field'&&!(owner&&row.unassigned))return;
 controls.innerHTML=`<label>Implement width (m) <input type="number" min=".3" max="30" step=".1" required value="${+row.width_m||2}" ${row.width_m?'readonly':''}></label><button class="btn sfBtn">Start GPS</button><p>Use a device on the machine. While this view is open, GPS locations are saved and shared with this booking’s farmer. Pause between passes or when idle.</p>`;
 const input=controls.querySelector('input'),button=controls.querySelector('button');
 button.onclick=()=>{
 if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;series++;button.textContent='Resume GPS';note.textContent='Paused';return}
+if(dates.value){dates.value='';paint(latest)}
 if(!input.reportValidity()||!navigator.geolocation)return;
 let busy=false,time=0;const v=++series,pass=crypto.randomUUID();button.textContent='Pause GPS';
 watch=navigator.geolocation.watchPosition(async({coords:c})=>{
@@ -110,14 +146,14 @@ if(v!==series||busy||Date.now()-time<2200)return;
 if(c.accuracy>15){note.textContent='Waiting for a stronger GPS signal…';return}
 busy=true;time=Date.now();
 try{await api('gps',{id,pass,width:+input.value,points:[c.latitude,c.longitude]});input.readOnly=true;if(v===series)note.textContent='Recording · GPS accuracy ±'+Math.round(c.accuracy)+' m'}catch(e){note.textContent=e.message}finally{busy=false}
-},e=>note.textContent=e.message,{enableHighAccuracy:true,maximumAge:0,timeout:15000})}
+},e=>{note.textContent=e.message;if(e.code===1&&watch!=null){navigator.geolocation.clearWatch(watch);watch=null;button.textContent='Start GPS'}},{enableHighAccuracy:true,maximumAge:0,timeout:15000})}
 }
 async function invoice(id){
 const b=S.d.bookings.find(x=>String(x.id)===String(id)),ready=['Confirmed','Equipment Dispatched'].includes(b.status)&&!b.sf_scanned;
 const ticket=ready?(await api('issue',{id})).ticket:null;
-modal('Rental invoice · #FX-'+Number(id),`<section class="sfInvoice"><h2>FarmXchange</h2><p>${E(b.equipment_name)} · ${E(b.farmer_name)}</p><p>${D(b.start_date)} · ${E(b.payment_status)} ${E(b.payment_ref)}</p>${bill(b.total_amount)}${qr(ticket)}${btn('print','Print / Save PDF')}</section>`)
+modal('Rental invoice · #FX-'+Number(id),`<section class="sfInvoice"><h2>FarmXchange</h2><p>${E(b.equipment_name)} · ${E(b.farmer_name)}</p><p>${D(b.start_date)} · ${E(b.payment_status)} ${E(b.payment_ref)}</p>${bill(b.total_amount)}${qr(ticket)}${b.sf_scanned?btn('report','Smart Field',id):''}${btn('print','Print / Save PDF')}</section>`)
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-sf]');if(!b)return;const {sf,ref}=b.dataset;b.disabled=true;
-try{await ({invoice,report,scan,edit,attach:async id=>{await api('attach',{id});await report(id)},print:()=>window.print(),preview:async id=>field(await api('preview',{id}),true)})[sf](ref)}catch(err){toast(err.message)}finally{b.disabled=false}});
+try{await ({lookup,invoice,report,scan,edit,attach:async id=>{await api('attach',{id});await report(id)},print:()=>window.print(),preview:async id=>field(await api('preview',{id}),true)})[sf](ref)}catch(err){toast(err.message)}finally{b.disabled=false}});
 return {compass,invoice,mini,icon,profile,actions,qr,btn,bill,report}
 })();

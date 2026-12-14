@@ -20,18 +20,26 @@ async function show(){
  const filter=host.querySelector('select'),list=host.querySelector('#forceOrders');
  filter.onchange=()=>{list.innerHTML=jobs.filter(x=>!filter.selectedIndex||[x.status,x.decision].includes(filter.value)||filter.value==='Due'&&done.includes(x)&&!x.received_at).map(x=>{
  const active=['Confirmed','Equipment Dispatched'].includes(x.status),earned=done.includes(x);
- const actions=owner?(active&&x.decision==='Pending'?button('withdraw',x.id,'Withdraw offer'):active&&x.decision==='Declined'?button('assign',x.id,'Reassign'):''):active&&x.decision==='Pending'?button('Accept',x.id)+button('Decline',x.id):active&&x.decision==='Accepted'&&!x.checked_at?sf.btn('scan','Scan invoice QR',x.id)+button('release',x.id,'Release order'):earned&&!x.received_at?button('received',x.id,'Confirm income received'):'';
- return '<article class="panel forceJob"><span class="status">'+E(x.decision)+' · '+E(x.status)+'</span><h3>#FX-'+Number(x.id)+' · '+E(x.machine)+'</h3><p>'+D(x.start_date)+' · '+E(x.location)+'</p><p>'+E(x.duty)+' · '+E(owner?x.worker:x.owner_name)+(x.checked_at?' · QR verified':'')+'</p><p>Base '+M(x.wage)+' + '+Number(x.pct)+'% commission '+M(x.commission)+'</p><strong>'+(earned?(x.received_at?'Received':'Due'):'Order estimate')+' · '+M(+x.wage + +x.commission)+'</strong><div>'+actions+'</div></article>'
+ const actions=owner?(active&&x.decision==='Pending'?button('withdraw',x.id,'Withdraw offer'):active&&x.decision==='Declined'?button('assign',x.id,'Reassign'):''):active&&x.decision==='Pending'?button('Accept',x.id)+button('Decline',x.id):active&&x.decision==='Accepted'&&!x.checked_at?sf.btn('scan','Smart Field · Scan invoice QR',x.id)+button('release',x.id,'Release order'):earned&&!x.received_at?button('received',x.id,'Confirm income received'):'';
+ return '<article class="panel forceJob"><span class="status">'+E(x.decision)+' · '+E(x.status)+'</span><h3>#FX-'+Number(x.id)+' · '+E(x.machine)+'</h3><p>'+D(x.start_date)+' · '+E(x.location)+'</p><p>'+E(x.duty)+' · '+E(owner?x.worker:x.owner_name)+(x.checked_at?' · QR verified':'')+'</p><p>Base '+M(x.wage)+' + '+Number(x.pct)+'% commission '+M(x.commission)+'</p><strong>'+(earned?(x.received_at?'Received':'Due'):'Order estimate')+' · '+M(+x.wage + +x.commission)+'</strong><div>'+actions+(x.checked_at?sf.btn('report',sf.icon('operations')+' Smart Field',x.id):'')+'</div></article>'
  }).join('')||'<p class="empty">'+(owner?'Assign a confirmed rental from Requests.':'No matching orders. Share your registered email or mobile with the machinery owner for assignment.')+'</p>'};filter.onchange()
  }catch(e){host.textContent=e.message;host.insertAdjacentHTML('beforeend',button('refresh',0,'Retry'))}
 }
 function dashboard(){
  queueMicrotask(show);
- return head('FarmXchange','Farm Field Force',S.role==='Owner'?'Team orders and earnings':'Your assignments and earnings')+'<section id="forceList">Loading orders…</section>'
+ return head('FarmXchange','Farm Field Force',S.role==='Owner'?'Team orders and earnings':'Your assignments and earnings')+profileButton()+'<section id="forceList">Loading orders…</section>'
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-force]');if(!b)return;
  const {force:a,order:id}=b.dataset;
+ if(a==='details'){
+ b.disabled=true;
+ try{
+ const {profile:p}=await api('profile');
+ modal('Work details','<form class="forceForm" id="workDetails">'+[['place','Work location · Village / Town',S.user.village||S.user.city],['skills','Work type / Skills',''],['availability','Available days and hours','']].map(([k,l,d])=>'<label>'+l+'<input name="'+k+'" required maxlength="120" value="'+E(p?.[k]??d)+'"></label>').join('')+'<label>Expected pay (₹)<input required type="number" name="rate" min=".01" max="9999999.99" step=".01" value="'+E(p?.rate)+'"></label><label>Pay period<select name="unit">'+['Day','Hour','Order','Month'].map(x=>'<option value="'+x+'" '+(p?.unit===x?'selected':'')+'>Per '+x.toLowerCase()+'</option>').join('')+'</select></label><small>Your preferences do not change agreed order payments.</small><output role="alert"></output><button class="btn sfBtn">Save work details</button></form>');
+ const f=$('#workDetails');f.onsubmit=async ev=>{ev.preventDefault();ev.stopPropagation();const send=f.querySelector('button');send.disabled=true;try{await api('profile',{profile:Object.fromEntries(new FormData(f))});if(f.isConnected){$('#modal-root').replaceChildren();toast('Work details saved')}}catch(err){f.querySelector('output').textContent=err.message;send.disabled=false}}
+ }catch(err){toast(err.message)}finally{b.disabled=false}return
+ }
  if(a==='refresh')return show();
  if(a==='assign'){
  modal('Farm Field Force · #FX-'+Number(id),'<form id="forceAssign" class="forceForm"><label>Registered field account<input required name="contact" placeholder="Email or mobile number"></label><label>Duty<select name="duty"><option>Employee</option><option>In-charge</option><option>Associate</option></select></label><label>Base pay per order (₹)<input name="wage" type="number" min="0" step=".01" required></label><label>Commission on rent (%)<input name="pct" type="number" min="0" max="100" step=".01" required></label><p>Agree on pay before assigning. The worker must accept and scan the farmer’s invoice QR. Payments are settled separately.</p><output></output><button class="btn sfBtn">Assign order</button></form>'+button('team',0,'View team orders'));
@@ -43,5 +51,6 @@ document.addEventListener('click',async e=>{
  if(a==='received'&&!confirm('Have you received the full field payment for #FX-'+id+'?'))return;
  b.disabled=true;try{await api(a,{id});await show()}catch(err){toast(err.message)}finally{b.disabled=false}
 });
-return {assign,dashboard,show,api}
+function profileButton(){return S.role==='Field'?button('details',0,'Edit work details'):''}
+return {profileButton,assign,dashboard,show,api}
 })();

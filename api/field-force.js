@@ -7,6 +7,15 @@ export default async function(req,res){
  const fail=(error,status=400)=>res.status(status).json({error});
  if(!u?.name||!(u.email||u.phone_verified)||!['Owner','Field'].includes(u.role))return fail('Sign in with your field or owner account.',403);
  const owner=u.role==='Owner',q=async(sql,...a)=>(await db.query(sql,a)).rows;
+ if(!owner&&action==='profile'){
+ const profile=req.body.profile;
+ if(profile!==undefined){
+ const {place,skills,rate,unit,availability}=profile||{};
+ if(![place,skills,availability].every(v=>typeof v==='string'&&v.trim()&&v.length<=120)||!['Hour','Day','Order','Month'].includes(unit)||!/^\d{1,7}(\.\d{1,2})?$/.test(String(rate))||+rate<=0)return fail('Check work details and expected pay.');
+ await q('UPDATE fx_app_users SET field_profile=$2::jsonb WHERE id=$1',u.id,JSON.stringify({place:place.trim(),skills:skills.trim(),rate:+rate,unit,availability:availability.trim()}))
+ }
+ return res.json((await q('SELECT field_profile AS profile FROM fx_app_users WHERE id=$1',u.id))[0])
+ }
  if(action==='list'){
  const jobs=await q(`SELECT b.id,b.status,b.start_date,b.location,e.name AS machine,f.duty,f.decision,f.checked_at,f.received_at,f.wage,f.pct,w.name AS worker,e.owner_name,
  round(coalesce((b.final_bill->>'rent')::numeric,b.quantity*b.rate_snapshot)::numeric*f.pct/100,2) AS commission

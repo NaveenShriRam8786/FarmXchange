@@ -1,0 +1,2 @@
+ALTER TABLE fx_app_users ADD COLUMN IF NOT EXISTS field_profile jsonb;
+ALTER TABLE fx_plots ADD COLUMN IF NOT EXISTS pin jsonb,ALTER COLUMN outline DROP NOT NULL;
