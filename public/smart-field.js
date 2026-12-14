@@ -122,6 +122,7 @@ function paint(r,percent){
  const {url,fraction,acres}=coverage(p,r.samples||[],+r.width_m||2,percent),n=preview&&!row.outline?5:acres,done=+(n*fraction).toFixed(2);
  if(overlay)overlay.remove();overlay=L.imageOverlay(url,base.poly.getBounds(),{opacity:.65}).addTo(base.m);
  const last=r.samples?.at(-1);if(last){if(marker)marker.remove();marker=L.circleMarker(last.slice(0,2),{radius:6,color:'white',fillColor:'#0082ff',fillOpacity:1}).addTo(base.m)}
+ if(!preview&&!r.samples.length){stats.innerHTML='<h3>'+n.toFixed(2)+' acres · Mapped area</h3><p>No GPS samples yet. Covered and remaining area will appear after tracking starts.</p>';return}
  stats.innerHTML=`<h3>${(100*fraction).toFixed(1)}% ${t('covered','நிறைவு')}</h3><progress max="1" value="${fraction}"></progress><div>${[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((s,i)=>`<span>${s}<b>${[n,done,Math.max(0,+n.toFixed(2)-done)][i].toFixed(2)} ac</b></span>`).join('')}</div><small>${preview?'Move slider to see field passes':`${E(r.status)} · ${r.samples.length?`${r.samples.length} GPS samples · Estimated area · Green = covered · Amber = remaining`:'No GPS data yet · Actual progress unknown'}`}</small>`
 }
 if(preview){controls.innerHTML='<input aria-label="Sample progress" style="width:100%" type="range" min="0" max="100" value="60">';controls.firstChild.oninput=e=>paint(row,+e.target.value);paint(row,60);return}
@@ -139,7 +140,7 @@ const input=controls.querySelector('input'),button=controls.querySelector('butto
 button.onclick=()=>{
 if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;series++;button.textContent='Resume GPS';note.textContent='Paused';return}
 if(dates.value){dates.value='';paint(latest)}
-if(!input.reportValidity()||!navigator.geolocation)return;
+if(!input.reportValidity())return;if(!navigator.geolocation){note.textContent='GPS unavailable on this device.';return}
 let busy=false,time=0;const v=++series,pass=crypto.randomUUID();button.textContent='Pause GPS';
 watch=navigator.geolocation.watchPosition(async({coords:c})=>{
 if(v!==series||busy||Date.now()-time<2200)return;

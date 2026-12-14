@@ -21,3 +21,10 @@
 .forceForm :is(input,select),#forceList select{padding:12px;background:white;color:#18412b;border:1px solid #b7cbbc;border-radius:10px;width:100%;min-width:0}
 #forceList select{width:auto}.isField #mobile-nav{grid-template-columns:1fr 1fr}
 @media(max-width:800px){#mobile-nav{overflow-x:auto;justify-content:flex-start}#mobile-nav button{flex:1 0 66px}.fx-map,.sfProfile{min-width:0}.fx-map .form-grid{grid-template-columns:minmax(0,1fr)}}
+
+.page-head:has([data-sf=lookup]){display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.page-head:has([data-sf=lookup])>div{min-width:0}
+.page-head button[data-sf=lookup]{display:inline-flex!important;align-items:center;justify-content:center;width:auto!important}
+@container sfBooking (max-width:480px){.page-head button[data-sf=lookup] span{display:none}.page-head button[data-sf=lookup]{width:46px!important;height:46px;padding:10px;margin:0}.page-head button[data-sf=lookup] svg{margin:0}}
+#view:has([data-sf=lookup]){container:sfBooking / inline-size}
+@media(max-width:600px){.page-head button[data-sf=lookup] span{display:none}.page-head button[data-sf=lookup]{width:46px!important;height:46px;padding:10px;margin:0}.page-head button[data-sf=lookup] svg{margin:0}}
