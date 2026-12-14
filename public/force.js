@@ -20,7 +20,7 @@ async function show(){
  const filter=host.querySelector('select'),list=host.querySelector('#forceOrders');
  filter.onchange=()=>{list.innerHTML=jobs.filter(x=>!filter.selectedIndex||[x.status,x.decision].includes(filter.value)||filter.value==='Due'&&done.includes(x)&&!x.received_at).map(x=>{
  const active=['Confirmed','Equipment Dispatched'].includes(x.status),earned=done.includes(x);
- const actions=owner?(active&&x.decision==='Declined'?button('assign',x.id,'Reassign'):''):active&&x.decision==='Pending'?button('Accept',x.id)+button('Decline',x.id):active&&x.decision==='Accepted'&&!x.checked_at?sf.btn('scan','Scan invoice QR',x.id):earned&&!x.received_at?button('received',x.id,'Confirm income received'):'';
+ const actions=owner?(active&&x.decision==='Pending'?button('withdraw',x.id,'Withdraw offer'):active&&x.decision==='Declined'?button('assign',x.id,'Reassign'):''):active&&x.decision==='Pending'?button('Accept',x.id)+button('Decline',x.id):active&&x.decision==='Accepted'&&!x.checked_at?sf.btn('scan','Scan invoice QR',x.id)+button('release',x.id,'Release order'):earned&&!x.received_at?button('received',x.id,'Confirm income received'):'';
  return '<article class="panel forceJob"><span class="status">'+E(x.decision)+' · '+E(x.status)+'</span><h3>#FX-'+Number(x.id)+' · '+E(x.machine)+'</h3><p>'+D(x.start_date)+' · '+E(x.location)+'</p><p>'+E(x.duty)+' · '+E(owner?x.worker:x.owner_name)+(x.checked_at?' · QR verified':'')+'</p><p>Base '+M(x.wage)+' + '+Number(x.pct)+'% commission '+M(x.commission)+'</p><strong>'+(earned?(x.received_at?'Received':'Due'):'Order estimate')+' · '+M(+x.wage + +x.commission)+'</strong><div>'+actions+'</div></article>'
  }).join('')||'<p class="empty">'+(owner?'Assign a confirmed rental from Requests.':'No matching orders. Share your registered email or mobile with the machinery owner for assignment.')+'</p>'};filter.onchange()
  }catch(e){host.textContent=e.message;host.insertAdjacentHTML('beforeend',button('refresh',0,'Retry'))}
@@ -39,6 +39,7 @@ document.addEventListener('click',async e=>{
  try{await api('assign',{id,...Object.fromEntries(new FormData(f))});$('#modal-root').replaceChildren();go('team')}catch(err){f.querySelector('output').textContent=err.message;send.disabled=false}};return
  }
  if(a==='team'){$('#modal-root').replaceChildren();return go('team')}
+ if(['withdraw','release'].includes(a)&&!confirm('Return #FX-'+id+' to the machinery owner for reassignment?'))return;
  if(a==='received'&&!confirm('Have you received the full field payment for #FX-'+id+'?'))return;
  b.disabled=true;try{await api(a,{id});await show()}catch(err){toast(err.message)}finally{b.disabled=false}
 });

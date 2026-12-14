@@ -48,7 +48,7 @@ function compass(m,el){
  m.on('unload',()=>{obs.disconnect();read.remove()});
 }
 function map(el,p,edit=false){
- const m=L.map(el,{scrollWheelZoom:false,attributionControl:true,maxZoom:21}).setView(sample[0],16);
+ const m=L.map(el,{zoomAnimation:false,scrollWheelZoom:false,attributionControl:true,maxZoom:21}).setView(sample[0],16);
  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:18,maxZoom:21,attribution:'Tiles © Esri · Maxar · Earthstar Geographics'}).addTo(m);
  const poly=L.polygon(p,{weight:2,color:'#fff8ca',fillColor:'#f5b548',fillOpacity:.32,interactive:false}).addTo(m);
  if(p.length)m.fitBounds(poly.getBounds(),{padding:[22,22],maxZoom:20});

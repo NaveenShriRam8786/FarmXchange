@@ -26,11 +26,14 @@ export default async function(req,res){
  ON CONFLICT(booking) DO UPDATE SET worker=excluded.worker,duty=excluded.duty,wage=excluded.wage,pct=excluded.pct,decision='Pending'
  WHERE fx_force.decision='Declined' RETURNING booking`,id,u.id,key,duty,wage,pct,phone);
  if(!rows.length)return fail('Check the registered Farm Field Force contact and order availability.',409);
+ }else if(owner&&action==='withdraw'){
+ rows=await q("UPDATE fx_force f SET decision='Declined' FROM bookings b WHERE f.booking=b.id AND b.id=$1 AND b.owner_user_id=$2 AND f.decision='Pending' AND f.checked_at IS NULL RETURNING booking",id,u.id);
  }else if(!owner){
+ if(action==='release')rows=await q("UPDATE fx_force SET decision='Declined' WHERE booking=$1 AND worker=$2 AND decision='Accepted' AND checked_at IS NULL RETURNING booking",id,u.id);
  if(['Accept','Decline'].includes(action))rows=await q("UPDATE fx_force f SET decision=$3 FROM bookings b WHERE f.booking=b.id AND f.booking=$1 AND f.worker=$2 AND f.decision='Pending' AND b.status IN ('Confirmed','Equipment Dispatched') RETURNING f.booking",id,u.id,action==='Accept'?'Accepted':'Declined');
- if(action==='scan'&&typeof token==='string')rows=await q(`WITH checked AS (
+ if(action==='scan'&&typeof token==='string')rows=await q(`WITH locked AS (SELECT booking FROM fx_force WHERE booking=$1 AND worker=$2 AND decision='Accepted' AND checked_at IS NULL FOR UPDATE), checked AS (
  UPDATE fx_field_jobs j SET scanned=now(),outline=coalesce((SELECT outline FROM fx_plots WHERE account=b.farmer_user_id),j.outline)
- FROM bookings b JOIN fx_force f ON f.booking=b.id WHERE j.booking=b.id AND b.id=$1 AND f.worker=$2 AND f.decision='Accepted' AND f.checked_at IS NULL
+ FROM bookings b JOIN locked f ON f.booking=b.id WHERE j.booking=b.id AND b.id=$1
  AND j.ticket::text=$3 AND j.scanned IS NULL AND b.status IN ('Confirmed','Equipment Dispatched') RETURNING j.booking),
  marked AS (UPDATE fx_force SET checked_at=now() WHERE booking IN (SELECT booking FROM checked) RETURNING booking)
  UPDATE bookings SET status=CASE WHEN work_terms IS NULL THEN 'In Progress' ELSE status END WHERE id IN (SELECT booking FROM marked) RETURNING id`,id,u.id,token);

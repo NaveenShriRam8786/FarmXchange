@@ -4,7 +4,7 @@ const S={role:"Farmer",view:location.hash==="#explore"?"explore":"home",d:null,s
 const $=s=>document.querySelector(s), M=n=>"₹"+Number(n||0).toLocaleString("en-IN"), E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])), D=s=>s?window.fxLocale.dateTag(s):"—";
 async function call(action,body){let r=await fetch(API,{method:action?"POST":"GET",headers:action?{"Content-Type":"application/json"}:{},body:action?JSON.stringify({action,...(body||{})}):undefined});let d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
 function authCall(action,body){return fetch("/api/phone-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...(body||{})})}).then(async r=>{let d=await r.json();if(!r.ok)throw Error(d.error||"Authentication failed");return d})}
-function screen(name){S.screen=name;$("#welcome-shell").hidden=name!=="landing";$("#auth-shell").hidden=!(name==="signin"||name==="profile-setup");$("#app-shell").hidden=true;if(name==="signin")signinUI();if(name==="profile-setup"){profileSetupUI();const form=$("#profile-form");const role=form.elements.role;role.value=S.user?.name?S.user.role:chosenRole;if(S.user?.name)role.disabled=false;const sync=()=>form.querySelectorAll("[data-profile-field]").forEach(el=>{const n=el.dataset.profileField;el.hidden=n==="ownership"?role.value!=="Owner":["crop","acres","other_crops"].includes(n)&&role.value!=="Farmer";el.querySelector("input").required=!el.hidden&&n!=="other_crops"});role.onchange=sync;sync()}applyLanguage()}
+function screen(name){S.screen=name;$("#welcome-shell").hidden=name!=="landing";$("#auth-shell").hidden=!(name==="signin"||name==="profile-setup");$("#app-shell").hidden=true;if(name==="signin")signinUI();if(name==="profile-setup"){profileSetupUI();const form=$("#profile-form");const role=form.elements.role;role.value=S.user?.name?S.user.role:chosenRole;if(S.user?.name){for(const opt of role.options)opt.disabled=opt.value!==S.user.role;}const sync=()=>form.querySelectorAll("[data-profile-field]").forEach(el=>{const n=el.dataset.profileField;el.hidden=n==="ownership"?role.value!=="Owner":["crop","acres","other_crops"].includes(n)&&role.value!=="Farmer";el.querySelector("input").required=!el.hidden&&n!=="other_crops"});role.onchange=sync;sync()}applyLanguage()}
 let chosenRole='Farmer';let channel="email",destination="",codeSent=false,nextSend=0,timer;
 function signinUI(){
  clearInterval(timer);
@@ -25,7 +25,7 @@ function profileSetupUI(){let u=S.user||{};$("#auth-panel").innerHTML='<div clas
 async function authBootstrap(){try{let r=await fetch("/api/phone-auth");let d=await r.json();S.user=d.user||null;if(!S.user){screen("signin");return}if(!d.user.profile_complete){screen("profile-setup");return}S.role=S.user.role;$("#welcome-shell").hidden=true;$("#auth-shell").hidden=true;$("#app-shell").hidden=false;document.querySelector(".role-switch").hidden=true;await loadData()}catch(e){screen("signin")}}
 async function loadData(){try{
  const field=S.role==='Field';$('#app-shell').classList.toggle('isField',field);
- if(!navs[S.role].some(x=>x[0]===S.view)&&S.view!=='map')S.view='home';
+ if(!navs[S.role].some(x=>x[0]===S.view)&&!['map','connect'].includes(S.view))S.view='home';
  if(field){if(S.view!=='profile')S.view='home';S.d={notifications:[],bookings:[],equipment:[]};FXPlus.session();render();return}
  S.d=await call();FXPlus.session();render();const shared=new URL(location.href).searchParams.get("equipment");if(shared&&!S.opened&&S.d.equipment.some(e=>String(e.id)===shared)){S.opened=true;const trigger=document.createElement("button");trigger.hidden=true;trigger.dataset.act="details";trigger.dataset.id=shared;document.body.append(trigger);trigger.click();trigger.remove()}}catch(e){$("#view").innerHTML='<div class=empty>'+E(e.message)+'</div>';if(e.message.includes("sign in"))screen("signin")}}
 
@@ -272,7 +272,7 @@ let fxActiveMap=null;
 async function setupMap(){
  const root=$("#tiles"),district=$("#service-district"),area=$("#area"),gps=$("#current-pos"),note=$("#gps-note"),clear=$("#clear-pos"),results=$("#map-results"),status=$("#map-status"),more=$("#map-more");
  if(fxActiveMap){fxActiveMap.remove();fxActiveMap=null}
- const map=window.L?L.map(root).setView([10.9,78.7],7):null,layer=map?L.layerGroup().addTo(map):null;fxActiveMap=map;
+ const map=window.L?L.map(root,{zoomAnimation:false}).setView([10.9,78.7],7):null,layer=map?L.layerGroup().addTo(map):null;fxActiveMap=map;
  if(map)sf.compass(map,root);if(map)L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors",maxZoom:19}).addTo(map);
  let coords=null,me=null,ticket=0,fleet=[],busy=[],types=[],limitRows=24,rows=[];
  const today=new Date(Date.now()+19800000).toISOString().slice(0,10);$("#map-date").min=today;$("#map-date").value=today;
