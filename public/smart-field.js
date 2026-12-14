@@ -11,7 +11,7 @@ function qr(ticket,preview=false){
 }
 function actions(b){const ready=['Confirmed','Equipment Dispatched'].includes(b.status);
 return ready&&!b.sf_scanned?(S.role==='Farmer'?btn('invoice','Invoice & QR',b.id):btn('scan','Scan invoice QR',b.id)):b.sf_scanned?btn('report','Smart Field',b.id):''}
-function profile(){return `<section class="panel sfProfile">${S.role==='Farmer'?`<h2>${t('My land','என் நிலம்')}</h2><div id="sfMini"></div>${btn('edit',t('Map my boundary','நில எல்லையை வரையவும்'))}`:''}<h3>${t('Support','உதவி')}</h3><div class="sfContact"><a href="tel:+916380021700">${icon('phone')} Helpline <b>6380021700</b></a><span>${icon('phone')} Customer care <b>88021700</b></span></div></section>`}
+function profile(){return `<section class="panel sfProfile">${S.role==='Farmer'?`<h2>${t('My land','என் நிலம்')}</h2><div id="sfMini"></div>${btn('edit',t('Map my boundary','நில எல்லையை வரையவும்'))}`:''}<h3>${t('Support','உதவி')}</h3><div class="sfContact"><a href="tel:+916380021700">${icon('phone')} Helpline <b>6380021700</b></a><a href="tel:+918807821700">${icon('phone')} Customer care <b>8807821700</b></a></div></section>`}
 function untilGone(node,cleanup){const o=new MutationObserver(()=>{if(!node.isConnected){o.disconnect();cleanup()}});o.observe(document.body,{childList:true,subtree:true})}
 async function scan(id){
 modal('Smart Field · Scan QR',`<video playsinline muted style="width:100%;max-height:44vh;border-radius:16px;background:#173628"></video><p id="sfMsg">Allow camera access or choose the invoice QR image.</p><input id="sfFile" type="file" accept="image/*">`);
@@ -24,6 +24,7 @@ async function read(img,w,h){
  if(!value){if(img!==v)msg.textContent='No QR found. Try a close-up.';return}
  if(last===value)return;last=value;busy=true;
  try{if(!/^FX[SP]:[0-9a-f-]{36}$/.test(value)||id&&value.startsWith('FXP'))throw Error('Use the matching FarmXchange invoice.');
+ if(S.role==='Field'){await forceDesk.api('scan',{id,token:value.slice(4)});stop();$('#modal-root').replaceChildren();await forceDesk.show();toast('QR verified · Check-in saved');return}
  const preview=value.startsWith('FXP'),r=await api(preview?'preview':'scan',{id,token:value.slice(4)});stop();
  if(preview)return field(r,true);
  await loadData();await report(r.id)
@@ -38,12 +39,20 @@ function geometry(p){
  const acres=Math.abs(pts.reduce((r,[x,y],i)=>{const [u,v]=pts[(i+1)%pts.length];return r+x*v-y*u},0))/8093.71284;
  return {xy,pts,w,h,acres}
 }
+function compass(m,el){
+ const rose=L.control({position:'topright'});rose.onAdd=()=>{const n=L.DomUtil.create('div','fxRose');n.innerHTML='<b>N</b><span>W ▲ E</span><b>S</b>';n.setAttribute('translate','no');return n};rose.addTo(m);
+ const read=document.createElement('div');read.className='fxCoord';read.setAttribute('translate','no');el.after(read);
+ function update(){const {lat,lng}=m.getCenter().wrap();read.textContent='Centre · Latitude '+Math.abs(lat).toFixed(6)+'° '+(lat<0?'S':'N')+' · Longitude '+Math.abs(lng).toFixed(6)+'° '+(lng<0?'W':'E')}
+ m.on('moveend',update);update();
+ const obs=new ResizeObserver(()=>{if(el.isConnected)m.invalidateSize({pan:false})});obs.observe(el);
+ m.on('unload',()=>{obs.disconnect();read.remove()});
+}
 function map(el,p,edit=false){
  const m=L.map(el,{scrollWheelZoom:false,attributionControl:true,maxZoom:21}).setView(sample[0],16);
  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:18,maxZoom:21,attribution:'Tiles © Esri · Maxar · Earthstar Geographics'}).addTo(m);
  const poly=L.polygon(p,{weight:2,color:'#fff8ca',fillColor:'#f5b548',fillOpacity:.32,interactive:false}).addTo(m);
  if(p.length)m.fitBounds(poly.getBounds(),{padding:[22,22],maxZoom:20});
- untilGone(el,()=>m.remove());return {m,poly}
+ compass(m,el);untilGone(el,()=>m.remove());return {m,poly}
 }
 async function mini(){
 const el=$('#sfMini');if(!el)return;
@@ -55,7 +64,7 @@ const {outline}=await api('plot'),p=outline||[];modal('My land',`<p>Locate your 
 const {m,poly}=map($('#sfEdit'),p,true),[loc,undo,clear,save]=$('#sfSize').nextElementSibling.children;
 const marks=L.layerGroup().addTo(m);
 function draw(){marks.clearLayers();p.forEach(x=>L.circleMarker(x,{radius:4,color:'white',fillOpacity:1,interactive:false}).addTo(marks));poly.setLatLngs(p);const a=p.length>2?geometry(p).acres:0;$('#sfSize').textContent=p.length+' corners · '+a.toFixed(2)+' acres';save.disabled=a<.001}
-m.on('click',e=>{if(p.length<100)p.push([e.latlng.lat,e.latlng.lng]);draw()});loc.onclick=()=>m.locate({setView:true,maxZoom:18});m.on('locationerror',()=>toast('Location unavailable. Pan to your field.'));undo.onclick=()=>{p.pop();draw()};clear.onclick=()=>{p.length=0;draw()};draw();
+m.on('click',e=>{if(p.length<100)p.push([e.latlng.lat,e.latlng.wrap().lng]);draw()});loc.onclick=()=>m.locate({setView:true,maxZoom:18});m.on('locationerror',()=>toast('Location unavailable. Pan to your field.'));undo.onclick=()=>{p.pop();draw()};clear.onclick=()=>{p.length=0;draw()};draw();
 save.onclick=async()=>{try{await api('plot',{points:p});$('#modal-root').replaceChildren();mini();toast('Boundary saved')}catch(e){toast(e.message)}}}
 function coverage(p,samples,width,percent){
  const {xy,pts,w,h,acres}=geometry(p),c=document.createElement('canvas'),s=800/Math.max(w,h);c.width=Math.ceil(w*s);c.height=Math.ceil(h*s);
@@ -110,5 +119,5 @@ modal('Rental invoice · #FX-'+Number(id),`<section class="sfInvoice"><h2>FarmXc
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-sf]');if(!b)return;const {sf,ref}=b.dataset;b.disabled=true;
 try{await ({invoice,report,scan,edit,attach:async id=>{await api('attach',{id});await report(id)},print:()=>window.print(),preview:async id=>field(await api('preview',{id}),true)})[sf](ref)}catch(err){toast(err.message)}finally{b.disabled=false}});
-return {invoice,mini,icon,profile,actions,qr,btn,bill,report}
+return {compass,invoice,mini,icon,profile,actions,qr,btn,bill,report}
 })();

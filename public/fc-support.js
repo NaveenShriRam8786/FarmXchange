@@ -42,7 +42,7 @@ function render(){
  '<button class="btn btn-primary">'+tr('Send request')+'</button></form>'+
  '<section><header><h3>'+tr(model?.staff?'Support inbox':'My tickets')+'</h3><button class="btn" data-fcs-refresh>'+tr('Refresh')+'</button></header>'+
  (model?model.tickets.map(renderTicket).join('')||'<p>'+tr('No tickets yet.')+'</p>':notice?'':'<p>'+tr('Loading…')+'</p>')+'</section>'+
- '<footer><strong>'+tr('Agricultural advice')+'</strong><a href="tel:18001801551">'+tr('Kisan Call Centre')+' · 1800-180-1551</a></footer>';
+ '<footer><a href="tel:+918807821700">'+tr('Customer care')+' · 8807821700</a><strong>'+tr('Agricultural advice')+'</strong><a href="tel:18001801551">'+tr('Kisan Call Centre')+' · 1800-180-1551</a></footer>';
 }
 async function refresh(){
  const token=++seq;

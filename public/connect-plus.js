@@ -92,22 +92,24 @@ function weather(){
  }catch{fail(n)}};
  r.querySelector('button').click()
 }
-const ways=[['Cash in hand','நேரடி ரொக்கம்','M2 5h20v14H2z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 12h.1M19 12h.1'],['UPI app','UPI செயலி','M6 2h12v20H6zM11 19h2M9 11l2 2 4-5'],['UPI QR','UPI QR','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 20h2M21 14v1'],['Credit card','கிரெடிட் கார்டு','M2 5h20v14H2zM2 10h20M6 15h4'],['Net banking','இணைய வங்கி','M2 8l10-5 10 5H2M3 21h18M4 18h16M6 11v5m6-5v5m6-5v5']];
+const ways=[['Cash in hand','நேரடி ரொக்கம்','M2 5h20v14H2z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M5 12h.1M19 12h.1'],['UPI app','UPI செயலி','M6 2h12v20H6zM11 19h2M9 11l2 2 4-5'],['UPI QR','UPI QR','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 20h2M21 14v1'],['Cards','கார்டுகள்','M2 5h20v14H2zM2 10h20M6 15h4'],['Net banking','இணைய வங்கி','M2 8l10-5 10 5H2M3 21h18M4 18h16M6 11v5m6-5v5m6-5v5']];
 function picker(select,slip){
  const box=document.createElement('div');box.className='fxplus';select.hidden=true;select.required=false;select.parentElement.after(box);
  const apps=['Google Pay','PhonePe','Paytm','BHIM','Other UPI'];
- const extras=['Debit card',...(slip?['Pay on credit']:[])];
+ const extras=['Credit card','Debit card',...(slip?['Pay on credit']:[])];
  const logos={'Google Pay':'brand4.svg',PhonePe:'brand0.svg',Paytm:'brand1.svg',BHIM:'brand3.png'};
  const buttons=a=>a.map(x=>'<button type="button" aria-pressed="false">'+(logos[x]?'<img class="sfLogo" alt="" src="/'+logos[x]+'">':sf.icon(x==='Other UPI'?'phone':'card'))+E(x)+'</button>').join('');
- box.innerHTML='<div class="ways">'+ways.map(([en,ta,p])=>'<button type="button" aria-pressed="false">'+svg(p)+t(en,ta)+'</button>').join('')+'</div><div class="chips apps">'+buttons(apps)+'</div><div class="chips">'+buttons(extras)+'</div>';
+ box.innerHTML='<div class="ways">'+ways.map(([en,ta,p])=>'<button type="button" aria-pressed="false">'+svg(p)+t(en,ta)+'</button>').join('')+'</div><div class="chips apps" hidden>'+buttons(apps)+'</div><div class="chips cards" hidden>'+buttons(extras)+'</div>';
  const all=[...ways.map(x=>x[0]),...apps,...extras],submit=select.form.querySelector('button:not([type]),button[type=submit]');
  select.replaceChildren(new Option('',''),...all.map(x=>new Option(x,x)));submit.disabled=true;
  const btns=box.querySelectorAll('button');
  btns.forEach((b,i)=>b.onclick=()=>{
  const upi=i===1||(i>=5&&i<5+apps.length);
  
- btns.forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j||upi&&j===1)));
- select.value=i===1?'':all[i];submit.disabled=!select.value;select.dispatchEvent(new Event('change',{bubbles:true}))
+ const cards=i===3||i>=5+apps.length;
+ box.querySelector('.apps').hidden=!upi;box.querySelector('.cards').hidden=!cards;
+ btns.forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j||upi&&j===1||cards&&j===3)));
+ select.value=i===1||i===3?'':all[i];submit.disabled=!select.value;select.dispatchEvent(new Event('change',{bubbles:true}))
  })
 }
 function pay(id){
@@ -119,15 +121,6 @@ function pay(id){
  try{if(method==='Cash in hand'){await call('cash',{booking_id:+id});await load()}else await onlineCheckout(id,method);if(r.isConnected)document.querySelector('#modal-root').replaceChildren()}catch(e){msg.textContent=e.message}finally{f.inFlight=false}}
 }
 document.addEventListener('click',async e=>{
- if(e.target.closest('#fx-payments-home')){
- const r=pop(t('Payments','கட்டணங்கள்'),'<h3>'+t('Booking payments','முன்பதிவுக் கட்டணங்கள்')+'</h3>');
- for(const x of S.d.bookings.filter(x=>x.farmer_user_id===S.user.id)){
- const b=document.createElement('button');b.className='notice';b.textContent='#FX-'+x.id+' · '+x.equipment_name+' · '+M(x.total_amount)+' · '+x.payment_status+' · '+x.status;
- if(x.status==='Accepted'&&x.payment_status!=='Paid'){b.textContent+=' →';b.onclick=()=>pay(x.id)}else b.disabled=true;r.append(b)
- }
- if(!r.querySelector('button'))r.insertAdjacentHTML('beforeend','<p>'+t('No bookings yet.','முன்பதிவுகள் இல்லை.')+'</p>');
- const all=document.createElement('button');all.textContent=t('View bookings and invoices','முன்பதிவு மற்றும் ரசீதுகள்');all.onclick=()=>{document.querySelector('#modal-root').replaceChildren();go('bookings')};r.append(all);return
- }
  const b=e.target.closest('[data-collect]');if(!b)return;
  const id=Number(b.dataset.collect),row=S.d.bookings.find(x=>+x.id===id);
  if(!row||!confirm('Have you received '+M(row.total_amount)+' in cash for #FX-'+id+'?'))return;
