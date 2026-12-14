@@ -77,7 +77,7 @@ window.fxBrowse = async function(root, options = {}) {
     const offers=matches(t).sort((a,b)=>{const d=km(a)-km(b);return Number.isFinite(d)?d:0});
     if(!offers.length){if(options.bookUnit && S.role==='Farmer'){window.fxMatchCheckout.explore({name:t.name,price:t.hour,unit:'hour',catalogue_unit:true,location:'Pickup to be confirmed'},filters.date);return}if(options.requestType)options.requestType(t);return}
     if(offers.length===1){openOffer(offers[0]);return}
-    dialog.innerHTML='<h2>'+h(t.name)+'</h2><strong class="fxRating">'+h(window.fxEquipmentRating(u))+'</strong><p>'+'Choose a pickup location'+'</p>'+offers.map(e=>'<button data-offer="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+'<strong class="fxRating">'+h(window.fxEquipmentRating(e))+'</strong>'+' · '+ru(e.price)+' / '+h(e.unit)+'</button>').join('')+'<button data-close>'+'Close'+'</button>';
+    dialog.innerHTML='<h2>'+h(t.name)+'</h2><strong class="fxRating">'+h(window.fxEquipmentRating(offers))+'</strong><p>'+'Choose a pickup location'+'</p>'+offers.map(e=>'<button data-offer="'+h(e.id)+'">'+h(e.name)+' · '+h(e.location)+h(distance(e))+h(listingNote(e))+' · '+'<strong class="fxRating">'+h(window.fxEquipmentRating(e))+'</strong>'+' · '+ru(e.price)+' / '+h(e.unit)+'</button>').join('')+'<button data-close>'+'Close'+'</button>';
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
     dialog.querySelectorAll('[data-offer]').forEach(b=>b.onclick=()=>{dialog.close();openOffer(offers.find(e=>String(e.id)===b.dataset.offer))});
     dialog.showModal();
