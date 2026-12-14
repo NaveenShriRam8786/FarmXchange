@@ -1,0 +1,3 @@
+CREATE TABLE fx_plots(account text PRIMARY KEY REFERENCES fx_app_users(id) ON DELETE CASCADE, outline jsonb NOT NULL);
+CREATE TABLE fx_field_jobs(booking bigint PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE, ticket uuid UNIQUE NOT NULL DEFAULT gen_random_uuid(), outline jsonb, scanned timestamptz, width_m numeric, samples jsonb NOT NULL DEFAULT '[]');
+ALTER TABLE fx_checkout_slips ADD COLUMN field_ticket uuid UNIQUE DEFAULT gen_random_uuid(), ADD COLUMN preview_at timestamptz, ADD COLUMN field_shape jsonb;

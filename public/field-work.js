@@ -17,13 +17,13 @@ window.fxWork=(()=>{
  function booking(b){
    if(!b.work_terms)return '';
    const owner=S.role==='Owner',q=estimate({price:b.rate_snapshot,deposit:b.security_deposit,work_terms:b.work_terms},Number(b.quantity),Number(b.delivery_charges));
-   let out='<p>'+E(b.work_terms.supplier)+' supplies fuel · '+rupees(q.fuel)+' · Operator '+rupees(q.operator)+(owner?' · Expected owner payout '+rupees(q.payout):'')+(b.work_distance_km!=null?' · '+Number(b.work_distance_km)+' km straight-line':'')+'</p>';
+   let out=!owner?'':'<p>'+E(b.work_terms.supplier)+' supplies fuel · '+rupees(q.fuel)+' · Operator '+rupees(q.operator)+(owner?' · Expected owner payout '+rupees(q.payout):'')+(b.work_distance_km!=null?' · '+Number(b.work_distance_km)+' km straight-line':'')+'</p>';
    if(b.meter_start!=null)out+='<p>Start meter '+Number(b.meter_start)+' h '+btn('photo-start',b.id,'View start photo')+'</p>';
    if(b.meter_end!=null)out+='<p>End meter '+Number(b.meter_end)+' h '+btn('photo-end',b.id,'View end photo')+'</p>';
-   if(owner&&['Confirmed','Equipment Dispatched'].includes(b.status))out+=btn('start',b.id,'Record start meter');
+   if(owner&&b.sf_scanned&&['Confirmed','Equipment Dispatched'].includes(b.status))out+=btn('start',b.id,'Record start meter');
    if(owner&&b.status==='In Progress'&&b.meter_end==null)out+=btn('end',b.id,'Record end meter');
    const f=b.final_bill;
-   if(f){out+='<section class="notice-card"><h3>'+(b.bill_confirmed?'Confirmed work invoice':'Review work invoice')+'</h3><p>'+Number(f.hours)+' h · Rent '+rupees(f.rent)+' · Diesel '+Number(f.fuelLitres)+' L / '+rupees(f.fuel)+' · Operator '+rupees(f.operator)+'</p><p>Fee '+rupees(f.fee)+' · Delivery '+rupees(b.delivery_charges)+' · Deposit '+rupees(b.security_deposit)+'</p><p>Total '+rupees(f.total)+' · Paid at checkout '+rupees(b.total_amount)+' · '+(f.balance<0?'Credit due ':'Balance due ')+rupees(Math.abs(f.balance))+'</p>'+(owner?'<p>Owner payout '+rupees(f.payout)+' · Commission '+rupees(f.commission)+' · Fuel expense '+rupees(f.fuel)+' · Operator wage '+rupees(f.wage)+' · Operating profit '+rupees(f.profit)+'</p>':'')+(!owner&&!b.bill_confirmed?btn('confirm',b.id,'Confirm hours and final bill'):'')+'</section>'}
+   if(f){out+='<section class="notice-card"><h3>'+(b.bill_confirmed?'Confirmed work invoice':'Review work invoice')+'</h3>'+(owner?'<p>'+Number(f.hours)+' h · Rent '+rupees(f.rent)+' · Diesel '+Number(f.fuelLitres)+' L / '+rupees(f.fuel)+' · Operator '+rupees(f.operator)+'</p><p>Fee '+rupees(f.fee)+' · Delivery '+rupees(b.delivery_charges)+' · Deposit '+rupees(b.security_deposit)+'</p>':sf.bill(f.total))+'<p>Total '+rupees(f.total)+' · Paid at checkout '+rupees(b.total_amount)+' · '+(f.balance<0?'Credit due ':'Balance due ')+rupees(Math.abs(f.balance))+'</p>'+(owner?'<p>Owner payout '+rupees(f.payout)+' · Commission '+rupees(f.commission)+' · Fuel expense '+rupees(f.fuel)+' · Operator wage '+rupees(f.wage)+' · Operating profit '+rupees(f.profit)+'</p>':'')+(!owner&&!b.bill_confirmed?btn('confirm',b.id,'Confirm hours and final bill'):'')+'</section>'}
    return out;
  }
  function agenda(date){
@@ -57,7 +57,7 @@ window.fxWork=(()=>{
  });
  document.addEventListener('submit',async ev=>{
    const f=ev.target;if(f.id!=='work-form')return;ev.preventDefault();const b=f.querySelector('button');b.disabled=true;
-   try{const data=Object.fromEntries(new FormData(f));if(data.photo)data.photo=await compress(data.photo);await call('work_'+f.dataset.mode,{...data,id:f.dataset.id});document.querySelector('#modal-root').innerHTML='';await loadData();toast('Saved.')}catch(e){b.disabled=false;toast(e.message)}
+   try{const data=Object.fromEntries(new FormData(f));if(data.photo)data.photo=await compress(data.photo);await call('work_'+f.dataset.mode,{...data,id:f.dataset.id});document.querySelector('#modal-root').innerHTML='';await loadData();if(f.dataset.mode==='start')await sf.report(f.dataset.id);toast('Saved.')}catch(e){b.disabled=false;toast(e.message)}
  });
  return {booking,dashboard,summary,reserve,quote,settings,estimate};
 })();

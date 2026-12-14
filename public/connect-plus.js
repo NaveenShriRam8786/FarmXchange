@@ -26,7 +26,7 @@ const schemes=[
 function schemeCard(box){
  const b=document.createElement('button');b.className='fc-card';b.innerHTML='<span class="fc-mark">'+svg('M2 8l10-5 10 5H2M3 21h18M4 18h16M6 11v5m6-5v5m6-5v5')+'</span><strong>'+t('Popular Agri Schemes','முக்கிய வேளாண் திட்டங்கள்')+'</strong><span>'+t('Explore Government of India programmes','இந்திய அரசின் திட்டங்களை அறியுங்கள்')+'</span>';box.prepend(b);
  b.onclick=()=>{
- const root=pop(b.querySelector('strong').textContent,'<input type="search" placeholder="'+t('Search schemes','திட்டம் தேடுக')+'" aria-label="Search schemes"><div class="chips"></div><p>'+t('Eligibility and application dates vary by state and season. Check the official portal.','தகுதி மற்றும் விண்ணப்பத் தேதிகளை அரசு தளத்தில் சரிபார்க்கவும்.')+'</p><section></section><a href="https://www.myscheme.gov.in/" target="_blank" rel="noopener">myScheme · '+t('Explore all schemes','மேலும் திட்டங்கள்')+' ↗</a>');
+ const root=pop(b.querySelector('strong').textContent,'<a class="sfGov" href="https://www.myscheme.gov.in/" target="_blank" rel="noopener"><img src="/myscheme.svg" alt="myScheme"> Government scheme directory ↗</a><input type="search" placeholder="'+t('Search schemes','திட்டம் தேடுக')+'" aria-label="Search schemes"><div class="chips"></div><p>'+t('Eligibility and application dates vary by state and season. Check the official portal.','தகுதி மற்றும் விண்ணப்பத் தேதிகளை அரசு தளத்தில் சரிபார்க்கவும்.')+'</p><section></section><a href="https://www.myscheme.gov.in/" target="_blank" rel="noopener">myScheme · '+t('Explore all schemes','மேலும் திட்டங்கள்')+' ↗</a>');
  const input=root.querySelector('input');let cat=0;
  function draw(){
  root.querySelector('.chips').innerHTML=groups.map((g,i)=>'<button aria-pressed="'+(cat===i)+'">'+t(...g)+'</button>').join('');
@@ -69,7 +69,7 @@ async function inbox(){
 }
 function weather(){
  const r=pop(t('Local weather','உள்ளூர் வானிலை'),'<div class="chips"><button>'+t('Use GPS','GPS பயன்படுத்து')+'</button></div><form><input aria-label="Town" placeholder="'+t('Town or village','ஊர் பெயர்')+'" required minlength="2" maxlength="80"><button>'+t('Search','தேடு')+'</button></form><section aria-live="polite"></section><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo ↗</a>');
- const out=r.querySelector('section'),f=r.querySelector('form');f.querySelector('input').value=S.user.city||'';
+ r.classList.add('sfWeather');const out=r.querySelector('section'),f=r.querySelector('form');f.querySelector('input').value=S.user.city||'';
  let seq=0;
  const start=()=>{out.textContent=t('Loading…','ஏற்றுகிறது…');return ++seq};
  const fail=n=>{if(seq===n)out.textContent=t('Location or forecast unavailable. Search for a nearby town or retry.','இடம் அல்லது வானிலை கிடைக்கவில்லை. அருகிலுள்ள ஊரைத் தேடவும்.')};
@@ -81,7 +81,7 @@ function weather(){
  if(seq!==n||!r.isConnected)return;
  const c=a.current,d=a.daily;if(!Number.isFinite(c.temperature_2m))throw Error();
  const val=(v,u)=>Number.isFinite(v)?Math.round(v*10)/10+u:'—';
- out.innerHTML='<article><strong>'+E(name)+'</strong><h2>'+cloud+' '+val(c.temperature_2m,'°C')+'</h2><small>'+E(c.time.replace('T',' '))+' IST</small><p>'+t('Humidity','ஈரப்பதம்')+' '+val(c.relative_humidity_2m,'%')+' · '+t('Wind','காற்று')+' '+val(c.wind_speed_10m,' km/h')+' · '+t('Rain','மழை')+' '+val(c.precipitation,' mm')+'</p></article><b>'+t('Forecast · rain chance','முன்னறிவிப்பு · மழை வாய்ப்பு')+'</b>'+d.time.map((day,i)=>'<p>'+E(day)+' · '+val(d.temperature_2m_min[i],'°')+' – '+val(d.temperature_2m_max[i],'°C')+' · '+val(d.precipitation_probability_max[i],'%')+'</p>').join('');
+ out.innerHTML='<article class="'+(c.precipitation>0?'wet':'fair')+'"><strong>'+E(name)+'</strong><h2>'+cloud+' '+val(c.temperature_2m,'°C')+'</h2><small>'+E(c.time.replace('T',' '))+' IST</small><p>'+t('Humidity','ஈரப்பதம்')+' '+val(c.relative_humidity_2m,'%')+' · '+t('Wind','காற்று')+' '+val(c.wind_speed_10m,' km/h')+' · '+t('Rain','மழை')+' '+val(c.precipitation,' mm')+'</p></article><b>'+t('Forecast · rain chance','முன்னறிவிப்பு · மழை வாய்ப்பு')+'</b>'+d.time.map((day,i)=>'<div class="sfDay"><b>'+E(new Date(day+'T12:00:00').toLocaleDateString(document.documentElement.lang||'en',{weekday:'short',day:'numeric'}))+'</b><span>'+val(d.temperature_2m_min[i],'°')+' – '+val(d.temperature_2m_max[i],'°C')+'</span><strong>'+val(d.precipitation_probability_max[i],'%')+'</strong><progress max="100" value="'+Number(d.precipitation_probability_max[i])+'"></progress></div>').join('');
  for(let i=0;i<2;i++)if(d.precipitation_probability_max[i]>=70)log('Weather',t('Rain likely','மழை வாய்ப்பு')+' · '+name,d.time[i]+' · '+d.precipitation_probability_max[i]+'%','rain'+name+d.time[i])
  }catch{fail(n)}}
  r.querySelector('button').onclick=()=>{const n=start();if(!navigator.geolocation)return fail(n);navigator.geolocation.getCurrentPosition(({coords:c})=>show(c.latitude,c.longitude,'GPS · '+c.latitude.toFixed(2)+', '+c.longitude.toFixed(2),n),()=>fail(n),{timeout:9500,maximumAge:300000})};
@@ -97,21 +97,22 @@ function picker(select,slip){
  const box=document.createElement('div');box.className='fxplus';select.hidden=true;select.required=false;select.parentElement.after(box);
  const apps=['Google Pay','PhonePe','Paytm','BHIM','Other UPI'];
  const extras=['Debit card',...(slip?['Pay on credit']:[])];
- const buttons=a=>a.map(x=>'<button type="button" aria-pressed="false">'+E(x)+'</button>').join('');
- box.innerHTML='<div class="ways">'+ways.map(([en,ta,p])=>'<button type="button" aria-pressed="false">'+svg(p)+t(en,ta)+'</button>').join('')+'</div><div class="chips apps" hidden>'+buttons(apps)+'</div><div class="chips">'+buttons(extras)+'</div>';
+ const logos={'Google Pay':'brand4.svg',PhonePe:'brand0.svg',Paytm:'brand1.svg',BHIM:'brand3.png'};
+ const buttons=a=>a.map(x=>'<button type="button" aria-pressed="false">'+(logos[x]?'<img class="sfLogo" alt="" src="/'+logos[x]+'">':sf.icon(x==='Other UPI'?'phone':'card'))+E(x)+'</button>').join('');
+ box.innerHTML='<div class="ways">'+ways.map(([en,ta,p])=>'<button type="button" aria-pressed="false">'+svg(p)+t(en,ta)+'</button>').join('')+'</div><div class="chips apps">'+buttons(apps)+'</div><div class="chips">'+buttons(extras)+'</div>';
  const all=[...ways.map(x=>x[0]),...apps,...extras],submit=select.form.querySelector('button:not([type]),button[type=submit]');
  select.replaceChildren(new Option('',''),...all.map(x=>new Option(x,x)));submit.disabled=true;
  const btns=box.querySelectorAll('button');
  btns.forEach((b,i)=>b.onclick=()=>{
  const upi=i===1||(i>=5&&i<5+apps.length);
- box.querySelector('.apps').hidden=!upi;
+ 
  btns.forEach((x,j)=>x.setAttribute('aria-pressed',String(i===j||upi&&j===1)));
  select.value=i===1?'':all[i];submit.disabled=!select.value;select.dispatchEvent(new Event('change',{bubbles:true}))
  })
 }
 function pay(id){
  const b=S.d.bookings.find(x=>String(x.id)===String(id));if(!b)return toast('Booking unavailable');
- const r=pop(t('Payments','கட்டணங்கள்'),'<h3>#FX-'+Number(id)+' · '+E(M(b.total_amount))+'</h3><form><label>'+t('Payment method','கட்டண முறை')+'<select name="method"></select></label><p role="status"></p><button type="submit" class="btn btn-primary">'+t('Continue','தொடரவும்')+'</button></form>');
+ const r=pop(t('Payments','கட்டணங்கள்'),'<h3>#FX-'+Number(id)+' · '+E(M(b.total_amount))+'</h3>'+sf.bill(b.total_amount)+'<form><label>'+t('Payment method','கட்டண முறை')+'<select name="method"></select></label><p role="status"></p><button type="submit" class="btn btn-primary">'+t('Continue','தொடரவும்')+'</button></form>');
  const f=r.querySelector('form'),s=f.elements.method,msg=f.querySelector('p');picker(s,false);
  s.onchange=()=>msg.textContent=s.value==='Cash in hand'?t('Confirm this booking and pay the owner in person.','முன்பதிவை உறுதி செய்து உரிமையாளரிடம் பணம் செலுத்தவும்.'):t('Available apps and QR options depend on Razorpay and your device.','செயலிகள் மற்றும் QR வசதி Razorpay மற்றும் சாதனத்தைப் பொறுத்தது.');
  f.onsubmit=async ev=>{ev.preventDefault();if(!s.value||f.inFlight)return;f.inFlight=true;const method=s.value;
