@@ -1,0 +1,3 @@
+ALTER TABLE fx_checkout_slips ADD COLUMN scanned_by text REFERENCES fx_app_users(id) ON DELETE SET NULL, ADD COLUMN work_pct smallint CHECK(work_pct BETWEEN 0 AND 100), ADD COLUMN work_at timestamptz, ADD COLUMN work_acres numeric;
+ALTER TABLE fx_field_jobs ADD COLUMN work_pct smallint CHECK(work_pct BETWEEN 0 AND 100), ADD COLUMN work_at timestamptz, ADD COLUMN work_acres numeric;
+CREATE INDEX fx_slips_worker ON fx_checkout_slips(scanned_by,preview_at);

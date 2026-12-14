@@ -10,6 +10,7 @@ function qr(ticket,preview=false){
  return `<div style="text-align:center;break-inside:avoid"><svg role="img" aria-label="Smart Field QR" style="display:block;width:196px;height:196px;margin:auto" viewBox="0 0 ${n+8} ${n+8}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="${d}"/></svg><b>Smart Field · ${preview?'Sample only':'One-time start'}</b><p>Show only to the operator. Scan from Farm Field Force → Scan Smart Field QR.</p></div>`
 }
 function actions(b){const ready=['Confirmed','Equipment Dispatched'].includes(b.status);
+if(S.role==='Farmer')return (ready&&!b.sf_scanned?btn('invoice','Invoice & QR',b.id):'')+viewBtn('report',b.id)+(b.sf_scanned?btn('gpsView','GPS · Smart Field',b.id):'');
 return ready&&!b.sf_scanned?(S.role==='Farmer'?btn('invoice','Invoice & QR',b.id):''):b.sf_scanned?btn('report','Smart Field',b.id):''}
 function profile(){return `<section class="panel sfProfile">${S.role==='Farmer'?`<h2>${t('My land','என் நிலம்')}</h2><div id="sfMini"></div>${btn('details',t('Land details','நில விவரங்கள்'))}${btn('edit',t('Pin location / Map boundary','இடம் மற்றும் நில எல்லை'))}`:''}<h3>${t('Support','உதவி')}</h3><div class="sfContact"><a href="tel:+916380021700">${icon('phone')} Helpline <b>6380021700</b></a><a href="tel:+918807821700">${icon('phone')} Customer care <b>8807821700</b></a></div></section>`}
 function untilGone(node,cleanup){const o=new MutationObserver(()=>{if(!node.isConnected){o.disconnect();cleanup()}});o.observe(document.body,{childList:true,subtree:true})}
@@ -25,7 +26,7 @@ async function read(img,w,h){
  if(!value){if(img!==v)msg.textContent='No QR found. Try a close-up.';return}
  if(last===value)return;last=value;busy=true;
  try{if(!/^FX[SP]:[0-9a-f-]{36}$/.test(value)||id&&value.startsWith('FXP'))throw Error('Use the matching FarmXchange invoice.');
- if(value.startsWith('FXP')){const sampleRow=await api('preview',{token:value.slice(4)});stop();return field(sampleRow,true)}
+ if(value.startsWith('FXP')){const sampleRow=await api('preview',{token:value.slice(4)});stop();slips();return field(sampleRow,true)}
  const result=await forceDesk.api('scan',{id,token:value.slice(4)});stop();$('#modal-root').replaceChildren();forceDesk.show();toast('QR verified · Check-in saved');
  try{await report(result.id||id)}catch(e){toast(e.message)}
  }catch(e){msg.textContent=e.message;busy=false;setTimeout(()=>last='',3500)}
@@ -110,10 +111,69 @@ async function lookup(){
  try{if(/^FX-BK-[A-F0-9]{12}$/.test(id))return field(await api('preview',{id}),true);
  if(!/^\d{1,17}$/.test(id))throw Error('Enter the FX booking ID shown on the rental invoice.');await report(id)}catch(err){f.querySelector('output').textContent=err.message}}
 }
-async function report(id){field(await api('report',{id}))}
+function viewBtn(kind,id){return btn(kind,icon('operations')+' '+t('View Progress','முன்னேற்றம் பார்க்க'),id)}
+async function slips(){
+ const host=$('#sfSlips');if(!host||S.role!=='Field')return;
+ try{const {items}=await api('slips');if(!host.isConnected)return;
+ host.innerHTML=items.length?'<h2>Scanned invoices</h2>'+items.map(x=>'<article class="panel forceJob"><b>'+E(x.machine)+' · '+E(x.booking_ref)+'</b><p>'+(x.work_pct==null?'No update yet':x.work_pct+'% complete')+'</p>'+btn('resume',x.work_pct===100?'View Progress':'Update Progress',x.field_ticket)+'</article>').join(''):''}catch(err){host.textContent=err.message}
+}
+function progressPanel(row,preview){
+ const host=$('#sfWork'),staff=S.role==='Field',writer=staff&&(preview||row.status==='In Progress'&&row.meter_end==null);
+ const ref=preview?row.booking_ref:row.id;
+ let base,overlay;
+ if(preview&&row.outline&&window.L)base=map($('#sfLive'),row.outline);
+ else if(preview)$('#sfLive').hidden=true;
+ function renderWork(){
+ const gps=!preview&&row.work_pct==null&&row.outline&&row.samples?.length&&!staff?coverage(row.outline,row.samples,+row.width_m||2):null;
+ const saved=gps?+(gps.fraction*100).toFixed(1):row.work_pct,total=Number(row.work_acres)||(row.outline?geometry(row.outline).acres:0),edit=writer&&saved!==100;
+ host.innerHTML='<section style="padding:16px;border:1px solid #cee3d6;border-radius:16px;background:#f5faf6;color:#164731;margin:12px 0"><strong>'+(gps?'GPS estimate':'Farm Field Force')+'</strong><div data-summary></div><small data-time></small>'+
+ (edit?'<div style="margin-top:16px">'+(!total?'<label>Total acres<input type="number" min="0.00001" max="9999999" step="any" required data-area style="width:100%;padding:10px"></label>':'')+
+ '<label>'+t('Work completed','முடிந்த வேலை')+'<input type="range" style="width:100%;height:40px;accent-color:#137745" min="'+(saved??0)+'" max="100" value="'+(saved??0)+'"></label><button class="btn sfBtn" type="button" data-publish>'+t('Update Progress','முன்னேற்றத்தைப் பதிவிடு')+'</button></div>':'')+
+ '<p role="status" style="margin:6px 0 0"></p></section>';
+ const slider=host.querySelector('[type=range]'),area=host.querySelector('[data-area]'),send=host.querySelector('[data-publish]'),msg=host.querySelector('[role=status]');
+ if(row.work_at)host.querySelector('[data-time]').textContent=t('Last update','கடைசிப் பதிவு')+' · '+new Date(row.work_at).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'short'})+' IST';
+ function draw(){
+ const val=slider?+slider.value:saved,n=total||Number(area?.value),precision=n<1?5:2,scale=10**precision,units=Math.round(n*scale),done=Math.round(units*val/100);
+ host.querySelector('[data-summary]').innerHTML=val==null?'<p>'+t('Waiting for the first field update.','முதல் களப் பதிவுக்காகக் காத்திருக்கிறது.')+'</p>':
+ '<h2 style="margin:10px 0">'+val+'% '+t('complete','நிறைவு')+'</h2><progress aria-label="Work completed" max="100" value="'+val+'" style="width:100%;accent-color:#137745"></progress>'+
+ (n>0?[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((l,i)=>'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;margin:8px 0">'+l+'<b>'+([units,done,units-done][i]/scale).toFixed(precision)+' '+t('ac','ஏக்கர்')+'</b></div>').join(''):'');
+ if(base&&val!=null){if(overlay)overlay.remove();overlay=L.imageOverlay(coverage(row.outline,[],2,val).url,base.poly.getBounds(),{opacity:.65}).addTo(base.m)}
+ if(send){send.disabled=val===saved;msg.textContent=val===saved?'':t('Draft · Press Update Progress to share.','பகிர முன்னேற்றத்தைப் பதிவிடவும்.')}
+ }
+ draw();if(!edit)return;
+ slider.oninput=draw;if(area)area.oninput=draw;
+ send.onclick=async()=>{
+ if(area&&!area.reportValidity())return;
+ send.disabled=slider.disabled=true;if(area)area.disabled=true;
+ try{const change=await api('publish',{id:ref,token:row.field_ticket,previous:saved??null,pct:+slider.value,acres:total||Number(area.value)});
+ Object.assign(row,change);if(host.isConnected){renderWork();host.querySelector('[role=status]').textContent=t('Progress shared with farmer.','விவசாயியுடன் பகிரப்பட்டது.')}if(preview)slips()
+ }catch(e){msg.textContent=e.message;slider.disabled=send.disabled=false;if(area)area.disabled=false}
+ }
+ }
+ renderWork();
+ if(!staff&&row.work_pct!==100){
+ let busy=false;const timer=setInterval(async()=>{
+ if(busy||document.hidden||!host.isConnected)return;busy=true;
+ try{const fresh=await api(preview?'preview':'report',{id:ref});if(!host.isConnected)return;
+ if(fresh.work_at!==row.work_at||fresh.samples?.length!==row.samples?.length){Object.assign(row,fresh);renderWork()}else host.querySelector('[role=status]').textContent='';
+ if(row.work_pct===100)clearInterval(timer)
+ }catch(e){host.querySelector('[role=status]').textContent=e.message}finally{busy=false}
+ },8000);untilGone(host,()=>clearInterval(timer))
+ }
+}
+async function report(id){
+ const r=await api('report',{id});
+ if(S.role==='Farmer')return summary(r,false);
+ field(r)
+}
+function summary(row,preview){
+ modal(t('Field progress','வேலை முன்னேற்றம்'),'<div class="sfHead">'+E(row.booking_ref||'#FX-'+row.id)+'</div><div id="sfWork"></div>'+(preview&&row.outline?'<div id="sfLive" class="sfMap"></div><small>Illustrative coverage · Not a GPS track</small>':preview?'<div id="sfLive" hidden></div>':''));
+ progressPanel(row,preview)
+}
 function field(row,preview=false){
-const owner=S.role==='Owner',p=row.outline||(preview?sample:null),id=row.id;
-modal('Smart Field',`<div class="sfHead">Machinery Intelligence · ${E(row.booking_ref||'#FX-'+id)}</div>${preview?'<p>Sample coverage · No machine connected</p>':''}${preview?'':'<label>Progress through (IST) <select id="sfDate"><option value="">Latest</option></select></label>'}<div id="sfLive" class="sfMap"></div><div id="sfStats"></div><div id="sfControls"></div><p id="sfNote"></p>`);
+if(preview)return summary(row,true);
+const owner=S.role==='Owner',p=row.outline,id=row.id;
+modal('Smart Field',`<div class="sfHead">Machinery Intelligence · ${E(row.booking_ref||'#FX-'+id)}</div><div id="sfWork"></div><label>GPS through (IST) <select id="sfDate"><option value="">Latest</option></select></label><div id="sfLive" class="sfMap"></div><div id="sfStats"></div><div id="sfControls"></div><p id="sfNote"></p>`);
 const el=$('#sfLive'),controls=$('#sfControls'),note=$('#sfNote'),stats=$('#sfStats');
 if(!p){el.hidden=true;stats.textContent='No boundary yet. The farmer can save a plot in Profile and attach it here. Reopen Smart Field after attaching.';if(S.role==='Farmer'&&row.status!=='Completed')controls.innerHTML=btn('attach','Attach my saved land',id)}
 if(!p&&!preview)$('#sfDate').parentElement.hidden=true; 
@@ -128,13 +188,13 @@ function paint(r,percent){
  dates.parentElement.hidden=!days.length;
  if(dates.value)r={...r,samples:r.samples.filter(x=>day(x[2])<=dates.value)}
  }
- const {url,fraction,acres}=coverage(p,r.samples||[],+r.width_m||2,percent),n=preview&&!row.outline?5:acres,done=+(n*fraction).toFixed(2);
+ const {url,fraction,acres}=coverage(p,r.samples||[],+r.width_m||2,percent),n=acres,done=+(n*fraction).toFixed(2);
  if(overlay)overlay.remove();overlay=L.imageOverlay(url,base.poly.getBounds(),{opacity:.65}).addTo(base.m);
  const last=r.samples?.at(-1);if(last){if(marker)marker.remove();marker=L.circleMarker(last.slice(0,2),{radius:6,color:'white',fillColor:'#0082ff',fillOpacity:1}).addTo(base.m)}
  if(!preview&&!r.samples.length){stats.innerHTML='<h3>'+n.toFixed(2)+' acres · Mapped area</h3><p>No GPS samples yet. Covered and remaining area will appear after tracking starts.</p>';return}
- stats.innerHTML=`<h3>${(100*fraction).toFixed(1)}% ${t('covered','நிறைவு')}</h3><progress max="1" value="${fraction}"></progress><div>${[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((s,i)=>`<span>${s}<b>${[n,done,Math.max(0,+n.toFixed(2)-done)][i].toFixed(2)} ac</b></span>`).join('')}</div><small>${preview?'Move slider to see field passes':`${E(r.status)} · ${r.samples.length?`${r.samples.length} GPS samples · Estimated area · Green = covered · Amber = remaining`:'No GPS data yet · Actual progress unknown'}`}</small>`
+ stats.innerHTML=`<h3>${(100*fraction).toFixed(1)}% ${t('covered','நிறைவு')}</h3><progress max="1" value="${fraction}"></progress><div>${[t('Total','மொத்தம்'),t('Covered','முடிந்தது'),t('Remaining','மீதம்')].map((s,i)=>`<span>${s}<b>${[n,done,Math.max(0,+n.toFixed(2)-done)][i].toFixed(2)} ac</b></span>`).join('')}</div><small>${`${E(r.status)} · ${r.samples.length?`${r.samples.length} GPS samples · Estimated area · Green = covered · Amber = remaining`:'No GPS data yet · Actual progress unknown'}`}</small>`
 }
-if(preview){controls.innerHTML='<input aria-label="Sample progress" style="width:100%" type="range" min="0" max="100" value="60">';controls.firstChild.oninput=e=>paint(row,+e.target.value);paint(row,60);return}
+if(S.role==='Field')progressPanel(row,false);
 paint(row);
 if(owner&&row.metered&&row.meter_start==null){controls.innerHTML=`<button class="btn sfBtn" data-work="start" data-record="${Number(id)}">Record start meter</button>`;return}
 if(!p||row.status==='Completed'||row.meter_end!=null)return;
@@ -164,6 +224,6 @@ const ticket=ready?(await api('issue',{id})).ticket:null;
 modal('Rental invoice · #FX-'+Number(id),`<section class="sfInvoice"><h2>FarmXchange</h2><p>${E(b.equipment_name)} · ${E(b.farmer_name)}</p><p>${D(b.start_date)} · ${E(b.payment_status)} ${E(b.payment_ref)}</p>${bill(b.total_amount)}${qr(ticket)}${b.sf_scanned?btn('report','Smart Field',id):''}${btn('print','Print / Save PDF')}</section>`)
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-sf]');if(!b)return;const {sf,ref}=b.dataset;b.disabled=true;
-try{await ({details,lookup,invoice,report,scan,edit,attach:async id=>{await api('attach',{id});await report(id)},print:()=>window.print(),preview:async id=>field(await api('preview',{id}),true)})[sf](ref)}catch(err){toast(err.message)}finally{b.disabled=false}});
-return {compass,invoice,mini,icon,profile,actions,qr,btn,bill,report}
+try{await ({details,lookup,invoice,report,scan,edit,gpsView:async id=>{const r=await api('report',{id});if(r.scanned)field(r);else summary(r,false)},resume:async token=>field(await api('preview',{token}),true),attach:async id=>{await api('attach',{id});await report(id)},print:()=>window.print(),preview:async id=>field(await api('preview',{id}),true)})[sf](ref)}catch(err){toast(err.message)}finally{b.disabled=false}});
+return {viewBtn,slips,compass,invoice,mini,icon,profile,actions,qr,btn,bill,report}
 })();
